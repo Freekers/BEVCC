@@ -5,9 +5,9 @@ heeft daar geen openbare API met sleutel voor, dus BEVCC logt in zoals je browse
 doet: met de cookie van een ingelogde sessie.
 
 > **Behandel de cookie als je wachtwoord.** Met de cookie kan iedereen in je
-> Balans-account. Zet hem alleen in `secrets.yaml` van je eigen Home Assistant, plak
-> hem nergens anders (ook niet in een issue, forum of chat) en zet `secrets.yaml`
-> nooit in git of een back-up die je deelt.
+> Balans-account. Vul hem alleen in BEVCC in je eigen Home Assistant in, en plak hem
+> nergens anders (ook niet in een issue, forum of chat). Home Assistant bewaart hem in
+> zijn eigen configuratie; deel geen back-up van Home Assistant met anderen.
 
 ## Stappen (Chrome, Edge of Firefox op een computer)
 
@@ -22,30 +22,28 @@ doet: met de cookie van een ingelogde sessie.
 6. Zoek bij **Headers** → **Verzoekheaders** (*Request Headers*) de regel **`Cookie`**.
    Klik er met de rechtermuisknop op en kies **Waarde kopiëren** (*Copy value*), of
    selecteer de hele waarde achter `Cookie:`.
-7. Zet de waarde in `/config/secrets.yaml`, tussen dubbele aanhalingstekens:
-
-   ```yaml
-   bevcc_balans_cookie: "…de hele waarde die je hebt gekopieerd…"
-   ```
-
+7. Plak de waarde in het veld **Balans-cookie** bij het instellen van BEVCC
+   (Instellingen → Apparaten en diensten → Integratie toevoegen → BEVCC). BEVCC test
+   de cookie meteen.
 8. Sluit het tabblad, maar **log niet uit**: uitloggen maakt de sessie meestal
    ongeldig, en daarmee ook de cookie in Home Assistant.
-9. Laad de cookie in Home Assistant: **Ontwikkelhulpmiddelen → YAML → RESTful
-   herladen** (of herstart Home Assistant).
-10. Controleer na een minuut dat `binary_sensor.bevcc_afrr_importsessie` *aan* of *uit*
-    is, en niet *niet beschikbaar*.
+9. Controleer na een minuut dat `binary_sensor.bevcc_afrr_importsessie` *aan* of *uit*
+   is, en niet *niet beschikbaar*.
 
 ## Als de cookie verloopt
 
 Hoe lang een sessie geldig blijft bepaalt Balans. Geeft de API 10 minuten lang geen
-gegevens, dan maakt BEVCC een melding in Home Assistant en staat er een rode balk op de
-dashboardkaart. Herhaal dan de stappen hierboven.
+gegevens maar een inlogpagina, dan vraagt Home Assistant om een nieuwe cookie
+(Instellingen → *Opnieuw configureren* bij BEVCC, of de melding bij Instellingen). Herhaal
+dan de stappen hierboven en plak de nieuwe cookie daar. Een andere cookie kun je ook zelf
+invullen via BEVCC → ⋮ → *Opnieuw configureren*.
 
 Zolang de cookie niet werkt:
 
-- ziet BEVCC geen aFRR-importsessies en rekent het met de onbalansprijs *Afnemen*
-  (tijdens een sessie te hoog, dus BEVCC pauzeert eerder en boost minder);
-- boost BEVCC alleen nog als **Boost bij** op *aFRR + onbalans* staat;
+- ziet BEVCC geen aFRR-importsessies of dynamische import, en rekent het met de
+  onbalansprijs *Afnemen* (tijdens een sessie te hoog, dus BEVCC pauzeert eerder en boost
+  minder);
+- boost BEVCC bij import alleen nog als **Boost bij** op *aFRR + onbalans* staat;
 - blijft de pauze bij prijspieken gewoon werken op de live TenneT-prijs.
 
 ## Hoe vaak vraagt BEVCC gegevens op?

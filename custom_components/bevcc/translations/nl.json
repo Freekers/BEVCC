@@ -1,0 +1,47 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "BEVCC instellen",
+        "description": "BEVCC stuurt je EVCC-laadpunt op de prijzen van Balans Energie. Je hebt de Cookie-header van een ingelogde sessie op dashboard.balansenergie.nl nodig (zie de README) en de naam van je EVCC-laadpunt.",
+        "data": {
+          "cookie": "Balans-cookie",
+          "evcc_prefix": "EVCC-prefix",
+          "evcc_laadpunt": "EVCC-laadpunt"
+        },
+        "data_description": {
+          "cookie": "De hele Cookie-header van een ingelogde sessie op dashboard.balansenergie.nl. Deel hem met niemand.",
+          "evcc_prefix": "Het eerste deel van de EVCC-entiteiten, zoals 'evcc' in sensor.evcc_grid_power.",
+          "evcc_laadpunt": "Het middelste deel van select.<prefix>_<laadpunt>_mode, zoals 'alfen' in select.evcc_alfen_mode."
+        }
+      },
+      "reconfigure": {
+        "title": "BEVCC opnieuw instellen",
+        "description": "Pas de Balans-cookie of het EVCC-laadpunt aan.",
+        "data": {
+          "cookie": "Balans-cookie",
+          "evcc_prefix": "EVCC-prefix",
+          "evcc_laadpunt": "EVCC-laadpunt"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Nieuwe Balans-cookie",
+        "description": "De Balans-API geeft al 10 minuten geen gegevens: waarschijnlijk is je sessiecookie verlopen (bijvoorbeeld na uitloggen). Log opnieuw in op dashboard.balansenergie.nl en plak de nieuwe Cookie-header.",
+        "data": {
+          "cookie": "Balans-cookie"
+        }
+      }
+    },
+    "error": {
+      "cookie_ongeldig": "Balans geeft met deze cookie geen gegevens (inlogpagina). Log opnieuw in en kopieer de hele Cookie-header.",
+      "geen_verbinding": "Balans Energie is niet bereikbaar. Probeer het later opnieuw.",
+      "laadpunt_onbekend": "select.<prefix>_<laadpunt>_mode bestaat niet. Controleer prefix en laadpunt (en of de EVCC-integratie werkt)."
+    },
+    "abort": {
+      "already_configured": "BEVCC is al ingesteld.",
+      "reauth_successful": "De nieuwe cookie werkt.",
+      "reconfigure_successful": "BEVCC is opnieuw ingesteld.",
+      "oud_package_actief": "Het YAML-package van BEVCC 1.x draait nog. Verwijder packages/bevcc.yaml en de bevcc-regels uit secrets.yaml, herstart Home Assistant en voeg BEVCC daarna toe. Zie 'Overstappen van versie 1' in de README."
+    }
+  }
+}

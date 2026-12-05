@@ -1,49 +1,54 @@
-# BEVCC - dashboardkaart
+# BEVCC - dashboardkaart (versie 2: de integratie)
 # Dashboard bewerken -> Kaart toevoegen -> Handmatig -> alles hieronder plakken.
-# Werkt alleen samen met packages/bevcc.yaml.
+# Werkt alleen samen met de BEVCC-integratie (custom_components/bevcc), niet meer met
+# het oude YAML-package. De grenzen hieronder zijn de grenzen die nu gelden: vaste
+# prijzen, of berekend t.o.v. de EPEX-prijs van dit kwartier.
 type: vertical-stack
 cards:
-  # --- Kop: prijs, status, drempels ---
+  # --- Kop: prijs, status, grenzen ---
   - type: markdown
     content: |
       {% set p = states('sensor.bevcc_afnameprijs') %}
       {% set kaal = state_attr('sensor.bevcc_afnameprijs', 'kaal') %}
       {% set balans = states('sensor.bevcc_balans_kwartierprijs') %}
       {% set bp = states('sensor.bevcc_boostprijs') %}
-      {% set cap = states('input_number.bevcc_pauze_boven') | float(0.35) %}
-      {% set boost = states('input_number.bevcc_boost_onder') | float(0.20) %}
-      {% set vast = states('input_number.bevcc_energiebelasting') | float(0.11085) + states('input_number.bevcc_leverkosten') | float(0.02) %}
-      {% set vloer = states('input_number.bevcc_accu_ondergrens') | int(0) %}
-      {% set min_kw = states('input_number.bevcc_boost_min_import') | float(2) %}
+      {% set ep = states('sensor.bevcc_exportprijs') %}
+      {% set epex = states('sensor.bevcc_epex_prijs') %}
+      {% set cap = states('sensor.bevcc_pauzegrens') %}
+      {% set boost = states('sensor.bevcc_boostgrens') %}
+      {% set exp = states('sensor.bevcc_exportgrens') %}
+      {% set bron = state_attr('sensor.bevcc_pauzegrens', 'bron') or 'vast' %}
+      {% set vast = states('number.bevcc_energiebelasting') | float(0.11085) + states('number.bevcc_leverkosten') | float(0.02) %}
+      {% set vloer = states('number.bevcc_accu_ondergrens') | int(0) %}
+      {% set min_kw = states('number.bevcc_boost_min_ems_vermogen') | float(2) %}
       {% set min_import = '%g' | format(min_kw) | replace('.', ',') %}
       {% set door_import = '%g' | format([min_kw - 1, 0] | max) | replace('.', ',') %}
-      {% set bij = states('input_select.bevcc_boost_bij') %}
+      {% set bij = states('select.bevcc_boost_bij') %}
       {% set bronnen = {'aFRR + dynamisch': 'aFRR-sessie of dynamische import'}.get(bij, 'aFRR-sessie') %}
-      {% set exp = states('input_number.bevcc_boost_export_onder') | float(0.30) %}
-      {% set import_aan = is_state('input_boolean.bevcc_boost_import', 'on') %}
-      {% set export_aan = is_state('input_boolean.bevcc_boost_export', 'on') %}
-      {% set ep = states('sensor.bevcc_exportprijs') %}
-      {% set negeer = is_state('input_boolean.bevcc_boost_export_negeer_ondergrens', 'on') %}
-      {% set regelen = is_state('input_boolean.bevcc_laadstroom_regelen', 'on') %}
-      ## {{ ('€ %.3f' | format(p | float) | replace('.', ',')) if is_number(p) else 'prijs onbekend' }} /kWh · {{ states('input_select.bevcc_status') }}
+      {% set import_aan = is_state('switch.bevcc_boost_bij_goedkope_import', 'on') %}
+      {% set export_aan = is_state('switch.bevcc_boost_bij_goedkope_export', 'on') %}
+      {% set negeer = is_state('switch.bevcc_export_negeert_accu_ondergrens', 'on') %}
+      {% set stroom = states('select.bevcc_laadstroom_bij_boost') %}
+      {% set euro = '€ %.2f' %}
+      ## {{ ('€ %.3f' | format(p | float) | replace('.', ',')) if is_number(p) else 'prijs onbekend' }} /kWh · {{ states('sensor.bevcc_status') }}
       Bron: **{{ states('sensor.bevcc_prijsbron') }}**{% if is_number(kaal) %} (kaal € {{ '%.3f' | format(kaal | float) | replace('.', ',') }}){% endif %}
-      {% if is_number(balans) %} · Balans kwartierprijs € {{ '%.3f' | format(balans | float) | replace('.', ',') }}{% endif %}
-      {% if is_number(bp) and bp != p %} · boostprijs € {{ '%.3f' | format(bp | float) | replace('.', ',') }} ({{ state_attr('sensor.bevcc_boostprijs', 'bron') }}){% endif %}{% if export_aan and is_number(ep) %} · exportprijs € {{ '%.3f' | format(ep | float) | replace('.', ',') }} ({{ state_attr('sensor.bevcc_exportprijs', 'bron') }}){% endif %}
+      {% if is_number(epex) %} · EPEX € {{ '%.3f' | format(epex | float) | replace('.', ',') }}{% endif %}{% if is_number(balans) %} · Balans kwartierprijs € {{ '%.3f' | format(balans | float) | replace('.', ',') }}{% endif %}{% if is_number(bp) and bp != p %} · boostprijs € {{ '%.3f' | format(bp | float) | replace('.', ',') }} ({{ state_attr('sensor.bevcc_boostprijs', 'bron') }}){% endif %}{% if export_aan and is_number(ep) %} · exportprijs € {{ '%.3f' | format(ep | float) | replace('.', ',') }} ({{ state_attr('sensor.bevcc_exportprijs', 'bron') }}){% endif %}
 
-      Pauze boven **€ {{ '%.2f' | format(cap) | replace('.', ',') }}** (≈ {{ ((cap - vast) / 1.21 * 1000) | round(0) | int }} €/MWh kaal), alleen terwijl de auto laadt ·
+      {% if is_state('switch.bevcc_actief', 'off') %}**BEVCC staat uit.**{% else %}Grenzen: **{{ bron }}**.
+      Pauze boven **{{ (euro | format(cap | float) | replace('.', ',')) if is_number(cap) else '?' }}**{% if is_number(cap) %} (≈ {{ ((cap | float - vast) / 1.21 * 1000) | round(0) | int }} €/MWh kaal){% endif %}, alleen terwijl de auto laadt ·
       {% if not import_aan %}boost bij goedkope import staat **uit**.
-      {% else %}boost naar Snel onder **€ {{ '%.2f' | format(boost) | replace('.', ',') }}** (≈ {{ ((boost - vast) / 1.21 * 1000) | round(0) | int }} €/MWh kaal{% if boost < 0 %}; alleen als je betaald krijgt om af te nemen{% endif %})
+      {% else %}boost naar Snel onder **{{ (euro | format(boost | float) | replace('.', ',')) if is_number(boost) else '?' }}**{% if is_number(boost) %} (≈ {{ ((boost | float - vast) / 1.21 * 1000) | round(0) | int }} €/MWh kaal{% if boost | float < 0 %}; alleen als je betaald krijgt om af te nemen{% endif %}){% endif %}
       {% if bij == 'aFRR + onbalans' %}als het EMS ≥ {{ min_import }} kW importeert (direct bij een aFRR-sessie of dynamische import, anders na 90 s){% else %}tijdens een {{ bronnen }} van ≥ {{ min_import }} kW{% endif %}
       en de thuisaccu ≥ {{ vloer }} % is.
-      Terug naar Smart bij € {{ '%.2f' | format(boost + 0.02) | replace('.', ',') }} of hoger,{% if bij != 'aFRR + onbalans' %} als de {{ bronnen }} eindigt,{% endif %} als het net onder {{ door_import }} kW zakt
-      of als de thuisaccu onder {{ vloer - 2 }} % komt{% if regelen %} of 2 min lang meer dan 1 kW ontlaadt{% endif %}.{% endif %}
+      Terug naar Smart bij de grens + € 0,02 of hoger,{% if bij != 'aFRR + onbalans' %} als de {{ bronnen }} eindigt,{% endif %} als het net onder {{ door_import }} kW zakt
+      of als de thuisaccu onder {{ vloer - 2 }} % komt{% if stroom == 'regelen op import/export' %} of 2 min lang meer dan 1 kW ontlaadt{% endif %}.{% endif %}
 
-      {% if export_aan %}Boost bij export: het EMS levert ≥ {{ min_import }} kW terug uit de thuisaccu voor **€ {{ '%.2f' | format(exp) | replace('.', ',') }}** (≈ {{ ((exp - vast) / 1.21 * 1000) | round(0) | int }} €/MWh kaal) of minder
+      {% if export_aan %}Boost bij export: het EMS levert ≥ {{ min_import }} kW terug uit de thuisaccu voor **{{ (euro | format(exp | float) | replace('.', ',')) if is_number(exp) else '?' }}**{% if is_number(exp) %} (≈ {{ ((exp | float - vast) / 1.21 * 1000) | round(0) | int }} €/MWh kaal){% endif %} of minder
       (direct bij een aFRR-exportsessie, anders na 90 s){% if negeer %}, ook onder de accu-ondergrens{% else %} en de thuisaccu is ≥ {{ vloer }} %{% endif %}.
-      Terug naar Smart boven € {{ '%.2f' | format(exp + 0.02) | replace('.', ',') }}, als het net minder dan 0,2 kW terugkrijgt{% if not negeer %} of als de thuisaccu onder {{ vloer - 2 }} % komt{% endif %}.{% if exp > cap %}
-      Let op: boven *Pauze boven* (€ {{ '%.2f' | format(cap) | replace('.', ',') }}) gaat de pauze voor, als de auto laadt.{% endif %}
+      Terug naar Smart boven de grens + € 0,02, als het net minder dan 0,2 kW terugkrijgt{% if not negeer %} of als de thuisaccu onder {{ vloer - 2 }} % komt{% endif %}.{% if is_number(exp) and is_number(cap) and exp | float > cap | float %}
+      Let op: boven de pauzegrens gaat de pauze voor, als de auto laadt.{% endif %}
       {% else %}Boost bij export staat **uit**.{% endif %}
-      {% if regelen %}Laadstroom geregeld: bij een boost op import krijgt de auto niet meer dan er naar de thuisaccu gaat, bij export niet meer dan er wordt teruggeleverd (op hele ampère).{% endif %}
+      Laadstroom bij boost: **{{ stroom }}**{% if stroom == 'vaste laadstroom' %} ({{ states('number.bevcc_vaste_laadstroom') | int(0) }} A){% endif %}.{% endif %}
 
   # --- Meldingen ---
   - type: conditional
@@ -54,53 +59,40 @@ cards:
     card:
       type: markdown
       content: |
-        <ha-alert alert-type="error">EVCC-laadpunt niet gevonden: <b>select.{{ states('input_text.bevcc_evcc_prefix') }}_{{ states('input_text.bevcc_evcc_laadpunt') }}_mode</b> bestaat niet of is onbereikbaar. Controleer <code>bevcc_evcc_prefix</code> en <code>bevcc_evcc_laadpunt</code> in secrets.yaml.</ha-alert>
+        <ha-alert alert-type="error">EVCC-laadpunt niet gevonden: de EVCC-modus van het ingestelde laadpunt bestaat niet of is onbereikbaar. Controleer de EVCC-integratie, of pas prefix en laadpunt aan via BEVCC → ⋮ → Opnieuw configureren.</ha-alert>
   - type: conditional
     conditions:
       - condition: state
-        entity: input_select.bevcc_status
+        entity: switch.bevcc_actief
+        state: "off"
+    card:
+      type: markdown
+      content: |
+        <ha-alert alert-type="warning">BEVCC staat uit: geen pauze en geen boost.</ha-alert>
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: sensor.bevcc_status
         state: pauze
     card:
       type: markdown
       content: |
-        <ha-alert alert-type="warning">Laden gepauzeerd door een prijspiek. Daarna terug naar <b>{{ states('input_text.bevcc_te_herstellen_modus') }}</b>.</ha-alert>
+        <ha-alert alert-type="warning">Laden gepauzeerd door een prijspiek. Daarna terug naar <b>{{ state_attr('sensor.bevcc_status', 'te_herstellen_modus') }}</b>.</ha-alert>
   - type: conditional
     conditions:
       - condition: state
-        entity: input_select.bevcc_status
+        entity: sensor.bevcc_status
         state: boost
     card:
       type: markdown
       content: |
         {% set stroom = states('select.bevcc_evcc_max_laadstroom') %}
-        {% set geregeld = is_state('input_boolean.bevcc_laadstroom_regelen', 'on') and is_number(stroom)
-                          and states('input_text.bevcc_ingestelde_stroom') != 'handmatig' %}
-        <ha-alert alert-type="success">Boost: {{ 'goedkope teruglevering' if state_attr('sensor.bevcc_doel', 'reden') == 'export' else 'goedkope EMS-import' }}, laden op {% if geregeld %}maximaal <b>{{ stroom }} A</b> (geregeld){% else %}vol vermogen{% endif %}. Daarna terug naar <b>smart</b>.</ha-alert>
+        {% set ingesteld = state_attr('sensor.bevcc_status', 'ingestelde_stroom') %}
+        <ha-alert alert-type="success">Boost: {{ 'goedkope teruglevering' if state_attr('sensor.bevcc_doel', 'reden') == 'export' else 'goedkope EMS-import' }}, laden op {% if ingesteld is number %}maximaal <b>{{ stroom }} A</b>{% else %}vol vermogen{% endif %}. Daarna terug naar <b>smart</b>.</ha-alert>
   - type: conditional
     conditions:
       - condition: state
-        entity: input_boolean.bevcc_laadstroom_regelen
-        state: "on"
-      - condition: state
-        entity: select.bevcc_evcc_max_laadstroom
-        state: unavailable
-    card:
-      type: markdown
-      content: |
-        <ha-alert alert-type="warning">Laadstroom regelen staat aan, maar <b>select.{{ states('input_text.bevcc_evcc_prefix') }}_{{ states('input_text.bevcc_evcc_laadpunt') }}_max_current</b> bestaat niet of is onbereikbaar. Een boost laadt dan op vol vermogen.</ha-alert>
-  - type: conditional
-    conditions:
-      - condition: state
-        entity: input_text.bevcc_ingestelde_stroom
-        state: handmatig
-    card:
-      type: markdown
-      content: |
-        <ha-alert alert-type="info">Maximale laadstroom buiten BEVCC gewijzigd: BEVCC regelt de laadstroom niet meer tot de boost voorbij is.</ha-alert>
-  - type: conditional
-    conditions:
-      - condition: state
-        entity: input_select.bevcc_status
+        entity: sensor.bevcc_status
         state: handmatig
     card:
       type: markdown
@@ -114,7 +106,7 @@ cards:
     card:
       type: markdown
       content: |
-        <ha-alert alert-type="error">Balans-API niet bereikbaar: aFRR-importsessies worden niet herkend. Is de sessiecookie verlopen?</ha-alert>
+        <ha-alert alert-type="error">Balans-API niet bereikbaar: aFRR-sessies en dynamische import worden niet herkend. Is de sessiecookie verlopen? Dan vraagt Home Assistant na 10 minuten om een nieuwe (Instellingen).</ha-alert>
   - type: conditional
     conditions:
       - condition: state
@@ -123,7 +115,19 @@ cards:
     card:
       type: markdown
       content: |
-        <ha-alert alert-type="warning">Live TenneT-prijs niet beschikbaar of verouderd (nieuwste minuut meer dan 10 minuten oud). Balans geeft alleen tijdens een aFRR-sessie of dynamische import een eigen prijs (een paar minuten na de start van het kwartier); daarbuiten heeft BEVCC geen prijs en pauzeert of boost het niet.</ha-alert>
+        <ha-alert alert-type="warning">Live TenneT-prijs niet beschikbaar of verouderd (nieuwste minuut meer dan 10 minuten oud). Balans geeft alleen tijdens een aFRR-sessie of dynamische import een eigen prijs; daarbuiten heeft BEVCC geen prijs en pauzeert of boost het niet.</ha-alert>
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: select.bevcc_prijsgrenzen
+        state: t.o.v. EPEX
+      - condition: state
+        entity: sensor.bevcc_epex_prijs
+        state: unavailable
+    card:
+      type: markdown
+      content: |
+        <ha-alert alert-type="warning">Geen EPEX-prijs voor dit kwartier: BEVCC gebruikt de vaste prijsgrenzen.</ha-alert>
   - type: conditional
     conditions:
       - condition: state
@@ -133,24 +137,6 @@ cards:
       type: markdown
       content: |
         <ha-alert alert-type="error">Geen afnameprijs beschikbaar (TenneT en Balans): BEVCC staat stil.</ha-alert>
-  - type: conditional
-    conditions:
-      - condition: state
-        entity: automation.bevcc_prijssturing
-        state: "off"
-    card:
-      type: markdown
-      content: |
-        <ha-alert alert-type="error">De automatisering <b>BEVCC prijssturing</b> staat uit.</ha-alert>
-  - type: conditional
-    conditions:
-      - condition: state
-        entity: binary_sensor.bevcc_update_beschikbaar
-        state: "on"
-    card:
-      type: markdown
-      content: |
-        <ha-alert alert-type="info">BEVCC {{ state_attr('binary_sensor.bevcc_update_beschikbaar', 'laatste_versie') }} is beschikbaar (geïnstalleerd: {{ states('sensor.bevcc_versie') }}).</ha-alert>
 
   # --- Toestand ---
   - type: grid
@@ -158,8 +144,8 @@ cards:
     square: false
     cards:
       - type: tile
-        entity: automation.bevcc_prijssturing
-        name: Prijssturing
+        entity: switch.bevcc_actief
+        name: BEVCC
         color: green
       - type: tile
         entity: binary_sensor.bevcc_prijspiek
@@ -185,8 +171,18 @@ cards:
     features:
       - type: select-options
   - type: tile
-    entity: input_select.bevcc_boost_bij
+    entity: select.bevcc_prijsgrenzen
+    name: Prijsgrenzen
+    features:
+      - type: select-options
+  - type: tile
+    entity: select.bevcc_boost_bij
     name: Boost bij
+    features:
+      - type: select-options
+  - type: tile
+    entity: select.bevcc_laadstroom_bij_boost
+    name: Laadstroom bij boost
     features:
       - type: select-options
   - type: grid
@@ -194,74 +190,91 @@ cards:
     square: false
     cards:
       - type: tile
-        entity: input_number.bevcc_pauze_boven
-        name: Pauze boven
+        entity: number.bevcc_pauze_boven
+        name: Pauze boven (vast)
         features:
           - type: numeric-input
             style: buttons
       - type: tile
-        entity: input_number.bevcc_accu_ondergrens
+        entity: number.bevcc_pauze_boven_t_o_v_epex
+        name: Pauze boven (t.o.v. EPEX)
+        features:
+          - type: numeric-input
+            style: buttons
+      - type: tile
+        entity: switch.bevcc_boost_bij_goedkope_import
+        name: Boost bij goedkope import
+        color: green
+      - type: tile
+        entity: switch.bevcc_boost_bij_goedkope_export
+        name: Boost bij goedkope export
+        color: green
+      - type: tile
+        entity: number.bevcc_boost_onder
+        name: Boost onder (vast)
+        features:
+          - type: numeric-input
+            style: buttons
+      - type: tile
+        entity: number.bevcc_boost_onder_t_o_v_epex
+        name: Boost onder (t.o.v. EPEX)
+        features:
+          - type: numeric-input
+            style: buttons
+      - type: tile
+        entity: number.bevcc_boost_bij_export_onder
+        name: Export onder (vast)
+        features:
+          - type: numeric-input
+            style: buttons
+      - type: tile
+        entity: number.bevcc_boost_bij_export_onder_t_o_v_epex
+        name: Export onder (t.o.v. EPEX)
+        features:
+          - type: numeric-input
+            style: buttons
+      - type: tile
+        entity: number.bevcc_accu_ondergrens
         name: Accu-ondergrens (boost)
         features:
           - type: numeric-input
             style: buttons
       - type: tile
-        entity: input_boolean.bevcc_boost_import
-        name: Boost bij goedkope import
-        color: green
-      - type: tile
-        entity: input_number.bevcc_boost_onder
-        name: Boost onder
-        features:
-          - type: numeric-input
-            style: buttons
-      - type: tile
-        entity: input_boolean.bevcc_boost_export
-        name: Boost bij goedkope export
-        color: green
-      - type: tile
-        entity: input_number.bevcc_boost_export_onder
-        name: Boost bij export onder
-        features:
-          - type: numeric-input
-            style: buttons
-      - type: tile
-        entity: input_boolean.bevcc_boost_export_negeer_ondergrens
+        entity: switch.bevcc_export_negeert_accu_ondergrens
         name: Export negeert accu-ondergrens
         color: orange
       - type: tile
-        entity: input_number.bevcc_boost_min_import
+        entity: number.bevcc_boost_min_ems_vermogen
         name: Boost min. EMS-vermogen
         features:
           - type: numeric-input
             style: buttons
       - type: tile
-        entity: input_boolean.bevcc_laadstroom_regelen
-        name: Laadstroom regelen
-        color: green
-      - type: tile
-        entity: select.bevcc_evcc_max_laadstroom
-        name: EVCC max. laadstroom
+        entity: number.bevcc_vaste_laadstroom
+        name: Vaste laadstroom
+        features:
+          - type: numeric-input
+            style: buttons
 
   # --- Geschiedenis ---
   - type: history-graph
-    title: Prijs en drempels (12 u)
+    title: Prijs en grenzen (12 u)
     hours_to_show: 12
     entities:
       - entity: sensor.bevcc_afnameprijs
         name: Afnameprijs all-in (live)
+      - entity: sensor.bevcc_epex_prijs
+        name: EPEX all-in
       - entity: sensor.bevcc_boostprijs
         name: Boostprijs all-in
-      - entity: sensor.bevcc_balans_kwartierprijs
-        name: Balans kwartierprijs
-      - entity: input_number.bevcc_pauze_boven
-        name: Pauze boven
-      - entity: input_number.bevcc_boost_onder
-        name: Boost onder
       - entity: sensor.bevcc_exportprijs
         name: Exportprijs all-in
-      - entity: input_number.bevcc_boost_export_onder
-        name: Boost bij export onder
+      - entity: sensor.bevcc_pauzegrens
+        name: Pauzegrens
+      - entity: sensor.bevcc_boostgrens
+        name: Boostgrens
+      - entity: sensor.bevcc_exportgrens
+        name: Exportgrens
   - type: history-graph
     title: Vermogen (12 u)
     hours_to_show: 12
@@ -278,7 +291,7 @@ cards:
     title: Status (12 u)
     hours_to_show: 12
     entities:
-      - entity: input_select.bevcc_status
+      - entity: sensor.bevcc_status
         name: Status
       - entity: select.bevcc_evcc_modus
         name: EVCC-modus
@@ -309,51 +322,39 @@ cards:
     entities:
       - entity: sensor.bevcc_doel
         name: Doel op dit moment
-      - entity: input_select.bevcc_status
+      - entity: sensor.bevcc_status
         name: Status (beheerd door BEVCC)
-      - entity: input_text.bevcc_te_herstellen_modus
-        name: Te herstellen modus
       - entity: binary_sensor.bevcc_auto_aangesloten
         name: Auto aangesloten
       - entity: binary_sensor.bevcc_afrr_importsessie
         name: aFRR-importsessie (Balans)
-      - entity: sensor.bevcc_balans_afrr_importprijs
-        name: Balans aFRR-importprijs (kaal)
-      - entity: sensor.bevcc_balans_dynamisch_prijs
-        name: Balans dynamische prijs (kaal)
-      - entity: sensor.bevcc_tennet_onbalans
-        name: TenneT afnemen (kaal, €/MWh)
       - entity: binary_sensor.bevcc_afrr_exportsessie
         name: aFRR-exportsessie (Balans)
+      - entity: binary_sensor.bevcc_dynamische_import
+        name: Dynamische import (Balans)
       - entity: binary_sensor.bevcc_dynamische_export
         name: Dynamische export (Balans)
+      - entity: sensor.bevcc_dynamische_prijs
+        name: Dynamische prijs (kaal)
+      - entity: sensor.bevcc_balans_afrr_importprijs
+        name: Balans aFRR-importprijs (kaal)
       - entity: sensor.bevcc_balans_exportprijs
         name: Balans exportprijs (kaal)
-      - entity: sensor.bevcc_exportprijs
-        name: Exportprijs all-in (live)
+      - entity: sensor.bevcc_tennet_onbalans
+        name: TenneT afnemen (kaal, €/MWh)
       - type: section
         label: Laadstroom
       - entity: sensor.bevcc_laadstroom_doel
         name: Doel tijdens boost
-      - entity: input_text.bevcc_te_herstellen_stroom
-        name: Te herstellen max. laadstroom
-      - entity: input_text.bevcc_ingestelde_stroom
-        name: Door BEVCC ingesteld
+      - entity: select.bevcc_evcc_max_laadstroom
+        name: EVCC max. laadstroom
       - entity: sensor.bevcc_min_laadstroom
         name: Minimale laadstroom (EVCC)
       - entity: sensor.bevcc_laadfasen
         name: Fasen
       - type: section
         label: Tarieven (jaarlijks controleren)
-      - entity: input_number.bevcc_energiebelasting
+      - entity: number.bevcc_energiebelasting
         name: Energiebelasting incl. btw
-      - entity: input_number.bevcc_leverkosten
+      - entity: number.bevcc_leverkosten
         name: Leverkosten incl. btw
-      - entity: input_boolean.bevcc_standaardwaarden
-        name: Standaardwaarden ingesteld (uit = herstellen)
-      - type: section
-        label: Versie
-      - entity: sensor.bevcc_versie
-        name: Geïnstalleerd
-      - entity: sensor.bevcc_laatste_versie
-        name: Nieuwste op GitHub
