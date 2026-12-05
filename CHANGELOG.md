@@ -5,6 +5,29 @@ Alle noemenswaardige wijzigingen in BEVCC. Versies volgen
 (2.0.0) betekent dat je iets moet aanpassen (bijvoorbeeld je installatie of je
 dashboard); dat staat dan bij die versie.
 
+## [2.1.0] - 2026-12-05
+
+### Toegevoegd
+
+- **Inloggen met gebruikersnaam en wachtwoord** van het Balans-dashboard, in plaats van
+  een sessiecookie uit de ontwikkelhulpmiddelen van je browser. BEVCC logt zelf in en
+  logt opnieuw in als de sessie verloopt; je hoeft geen cookie meer te vernieuwen. Het
+  wachtwoord gaat alleen naar `dashboard.balansenergie.nl`. Weigert Balans het wachtwoord
+  (bijvoorbeeld na een wijziging), dan vraagt Home Assistant om het nieuwe. Na een
+  mislukte inlogpoging wacht BEVCC 5 minuten, zodat het account niet geblokkeerd raakt.
+- De sessiecookie blijft beschikbaar als geavanceerde keuze, voor wie geen wachtwoord in
+  Home Assistant wil zetten.
+
+### Gewijzigd
+
+- Instellen, *Opnieuw configureren* en opnieuw inloggen beginnen met de keuze hoe BEVCC
+  inlogt. Een bestaande installatie met een cookie blijft werken; verloopt de cookie, dan
+  kun je meteen overstappen op gebruikersnaam en wachtwoord. Overstappen kan ook nu al via
+  BEVCC → ⋮ → *Opnieuw configureren*.
+- BEVCC gebruikt voor Balans een eigen verbinding zonder gedeelde cookies: de cookies van
+  Balans komen niet in de gedeelde sessie van Home Assistant.
+- De diagnose laat ook de gebruikersnaam en het wachtwoord weg, en noemt hoe BEVCC inlogt.
+
 ## [2.0.0] - 2026-12-05
 
 BEVCC is nu een **integratie** voor Home Assistant, te installeren via HACS, in plaats

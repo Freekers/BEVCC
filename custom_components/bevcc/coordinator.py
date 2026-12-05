@@ -2,59 +2,59 @@
 from __future__ import annotations
 
 import asyncio
-import json
+from collections.abc import Mapping
 import time
+from typing import Any
 
 import aiohttp
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import async_create_clientsession, async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .bronnen import TenergyPrijzen, is_balans_antwoord, nu_ms, tenergy_prijzen
-from .const import BALANS_URL, BRON_INTERVAL, CONF_COOKIE, LOGGER, TENERGY_URL, UITGELOGD_NA
+from .balans import BalansFout, BalansInlogFout, BalansKlant, BalansNietIngelogd
+from .bronnen import TenergyPrijzen, nu_ms, tenergy_prijzen
+from .const import BRON_INTERVAL, CONF_COOKIE, CONF_GEBRUIKER, CONF_WACHTWOORD, LOGGER, TENERGY_URL, UITGELOGD_NA
 
 
-async def haal_balans(hass: HomeAssistant, cookie: str) -> dict | None:
-    """Eén verzoek aan de Balans-API. None = geen JSON (inlogpagina: cookie werkt niet).
-    Geeft UpdateFailed bij een netwerkfout of HTTP-fout."""
-    sessie = async_get_clientsession(hass)
-    try:
-        async with asyncio.timeout(20):
-            antwoord = await sessie.get(BALANS_URL, headers={"Cookie": cookie, "Accept": "application/json"})
-            tekst = await antwoord.text()
-    except (aiohttp.ClientError, TimeoutError) as err:
-        raise UpdateFailed(f"Balans-API niet bereikbaar: {err}") from err
-    if antwoord.status == 429:
-        raise UpdateFailed("Balans-API vraagt om te wachten (HTTP 429)")
-    if antwoord.status >= 500:
-        raise UpdateFailed(f"Balans-API gaf HTTP {antwoord.status}")
-    try:
-        data = json.loads(tekst)
-    except ValueError:
-        return None
-    return data if is_balans_antwoord(data) else None
+def balans_klant(hass: HomeAssistant, data: Mapping[str, Any]) -> BalansKlant:
+    """Een Balans-klant met een eigen sessie zonder cookiepot: de Balans-cookies blijven bij
+    BEVCC en komen niet in de gedeelde sessie van Home Assistant. Na gebruik: sluit()."""
+    sessie = async_create_clientsession(hass, auto_cleanup=False, cookie_jar=aiohttp.DummyCookieJar())
+    if data.get(CONF_GEBRUIKER) and data.get(CONF_WACHTWOORD):
+        return BalansKlant(sessie, gebruiker=data[CONF_GEBRUIKER], wachtwoord=data[CONF_WACHTWOORD])
+    return BalansKlant(sessie, cookie=data.get(CONF_COOKIE, ""))
 
 
 class BalansCoordinator(DataUpdateCoordinator[dict]):
-    """Balans-API. Een antwoord dat geen JSON is, is meestal de inlogpagina: de
-    cookie is verlopen. Na 10 minuten vraagt Home Assistant om een nieuwe."""
+    """Balans-API. Met gebruikersnaam en wachtwoord logt BEVCC zelf opnieuw in als de sessie
+    verloopt; weigert Balans het wachtwoord, dan vraagt Home Assistant om een nieuw. Met een
+    vaste cookie vraagt Home Assistant na 10 minuten zonder gegevens om opnieuw in te loggen."""
 
     def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
         super().__init__(hass, LOGGER, name="BEVCC Balans-API", update_interval=BRON_INTERVAL,
                          config_entry=entry)
+        self.klant = balans_klant(hass, entry.data)
         self._zonder_json_sinds: float | None = None
 
     async def _async_update_data(self) -> dict:
-        data = await haal_balans(self.hass, self.config_entry.data[CONF_COOKIE])
-        if data is None:
+        try:
+            data = await self.klant.prijzen()
+        except BalansInlogFout as err:
+            raise ConfigEntryAuthFailed(str(err)) from err
+        except BalansNietIngelogd as err:
+            if self.klant.met_wachtwoord:
+                # Net ingelogd en toch geen gegevens: geen wachtwoordprobleem
+                raise UpdateFailed("Ingelogd bij Balans, maar de API gaf geen gegevens") from err
             nu = time.monotonic()
             self._zonder_json_sinds = self._zonder_json_sinds or nu
             if nu - self._zonder_json_sinds >= UITGELOGD_NA:
-                raise ConfigEntryAuthFailed("De Balans-cookie werkt niet meer: log opnieuw in en vul hem opnieuw in")
-            raise UpdateFailed("Geen JSON van de Balans-API (verlopen cookie?)")
+                raise ConfigEntryAuthFailed("De Balans-cookie werkt niet meer: log opnieuw in") from err
+            raise UpdateFailed("Geen gegevens van de Balans-API (verlopen cookie?)") from err
+        except BalansFout as err:
+            raise UpdateFailed(str(err)) from err
         self._zonder_json_sinds = None
         return data
 

@@ -3,43 +3,68 @@
     "step": {
       "user": {
         "title": "Set up BEVCC",
-        "description": "BEVCC controls your EVCC loadpoint based on Balans Energie prices. You need the Cookie header of a logged-in session on dashboard.balansenergie.nl (see the README) and the name of your EVCC loadpoint.",
+        "description": "BEVCC steers your EVCC loadpoint on Balans Energie prices and reads your Balans dashboard for that. How do you want to log in to Balans Energie?",
+        "menu_options": {
+          "inloggen": "Log in with username and password (recommended)",
+          "cookie": "Session cookie (advanced)"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure BEVCC",
+        "description": "How do you want to log in to Balans Energie? After that you can also change the EVCC loadpoint.",
+        "menu_options": {
+          "inloggen": "Log in with username and password (recommended)",
+          "cookie": "Session cookie (advanced)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Log in to Balans again",
+        "description": "The Balans API has returned no data for 10 minutes: the session cookie has probably expired. Log in with your username and password, so BEVCC logs in again by itself from now on, or enter a new cookie.",
+        "menu_options": {
+          "inloggen": "Log in with username and password (recommended)",
+          "cookie": "Session cookie (advanced)"
+        }
+      },
+      "inloggen": {
+        "title": "Log in to Balans Energie",
+        "description": "The same username and password as on dashboard.balansenergie.nl. BEVCC stores them in Home Assistant, sends them only to dashboard.balansenergie.nl and logs in again by itself when the session expires.",
+        "data": {
+          "username": "Username",
+          "password": "Password",
+          "evcc_prefix": "EVCC prefix",
+          "evcc_laadpunt": "EVCC loadpoint"
+        },
+        "data_description": {
+          "username": "Your username for the Balans dashboard.",
+          "evcc_prefix": "The first part of the EVCC entities, like 'evcc' in sensor.evcc_grid_power.",
+          "evcc_laadpunt": "The middle part of select.PREFIX_LOADPOINT_mode, like 'alfen' in select.evcc_alfen_mode."
+        }
+      },
+      "cookie": {
+        "title": "Balans Energie session cookie",
+        "description": "Without a password in Home Assistant: the Cookie header of a logged-in session on dashboard.balansenergie.nl (see docs/cookie.md in the README). When the session expires, Home Assistant asks for a new one.",
         "data": {
           "cookie": "Balans cookie",
           "evcc_prefix": "EVCC prefix",
           "evcc_laadpunt": "EVCC loadpoint"
         },
         "data_description": {
-          "cookie": "The full Cookie header of a logged-in session on dashboard.balansenergie.nl. Never share it.",
+          "cookie": "The whole Cookie header. Do not share it: anyone who has it can access your Balans account.",
           "evcc_prefix": "The first part of the EVCC entities, like 'evcc' in sensor.evcc_grid_power.",
           "evcc_laadpunt": "The middle part of select.PREFIX_LOADPOINT_mode, like 'alfen' in select.evcc_alfen_mode."
-        }
-      },
-      "reconfigure": {
-        "title": "Reconfigure BEVCC",
-        "description": "Change the Balans cookie or the EVCC loadpoint.",
-        "data": {
-          "cookie": "Balans cookie",
-          "evcc_prefix": "EVCC prefix",
-          "evcc_laadpunt": "EVCC loadpoint"
-        }
-      },
-      "reauth_confirm": {
-        "title": "New Balans cookie",
-        "description": "The Balans API has returned no data for 10 minutes: your session cookie has probably expired (for example after logging out). Log in again on dashboard.balansenergie.nl and paste the new Cookie header.",
-        "data": {
-          "cookie": "Balans cookie"
         }
       }
     },
     "error": {
+      "inlog_ongeldig": "Balans rejects this username or password. Check them on dashboard.balansenergie.nl.",
+      "geen_gegevens": "Logging in worked, but the Balans API returned no price data. Does the dashboard work for you?",
       "cookie_ongeldig": "Balans returns no data with this cookie (login page). Log in again and copy the full Cookie header.",
       "geen_verbinding": "Balans Energie cannot be reached. Try again later.",
       "laadpunt_onbekend": "select.PREFIX_LOADPOINT_mode does not exist. Check prefix and loadpoint (and whether the EVCC integration works)."
     },
     "abort": {
       "already_configured": "BEVCC is already set up.",
-      "reauth_successful": "The new cookie works.",
+      "reauth_successful": "Logging in to Balans works again.",
       "reconfigure_successful": "BEVCC has been reconfigured.",
       "oud_package_actief": "The BEVCC 1.x YAML package is still running. Remove packages/bevcc.yaml and the bevcc lines from secrets.yaml, restart Home Assistant and then add BEVCC. See 'Overstappen van versie 1' in the README."
     }

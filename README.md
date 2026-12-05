@@ -226,8 +226,9 @@ dan vult de thuisaccu (of het net) het verschil aan.
 ## Vereisten
 
 - Een **Balans Energie**-contract met dynamische (onbalans)prijzen en een thuisbatterij
-  die door het Balans-EMS wordt aangestuurd (aFRR). Zonder thuisbatterij werkt de
-  pauze ook, maar dan heeft boost geen zin.
+  die door het Balans-EMS wordt aangestuurd (aFRR), en je gebruikersnaam en wachtwoord
+  voor het [Balans-dashboard](https://dashboard.balansenergie.nl). Zonder thuisbatterij
+  werkt de pauze ook, maar dan heeft boost geen zin.
 - **EVCC** met een laadpunt, gekoppeld aan Home Assistant via de HACS-integratie
   [ha-evcc van marq24](https://github.com/marq24/ha-evcc). BEVCC gebruikt van het
   laadpunt `select.<prefix>_<laadpunt>_mode`, `binary_sensor.<prefix>_<laadpunt>_connected`,
@@ -272,17 +273,22 @@ dan vult de thuisaccu (of het net) het verschil aan.
 3. **Home Assistant herstarten.**
 
 4. **BEVCC toevoegen.** Instellingen → Apparaten en diensten → *Integratie toevoegen* →
-   **BEVCC**, en vul in:
+   **BEVCC**. Kies **Inloggen met gebruikersnaam en wachtwoord (aanbevolen)** en vul in:
 
    | Veld | Wat |
    |---|---|
-   | Balans-cookie | De hele *Cookie*-header van een ingelogde sessie op `dashboard.balansenergie.nl`. Hoe je die vindt staat in [docs/cookie.md](docs/cookie.md). |
+   | Gebruikersnaam | Je gebruikersnaam voor het Balans-dashboard, zoals op `dashboard.balansenergie.nl`. |
+   | Wachtwoord | Je wachtwoord voor het Balans-dashboard. |
    | EVCC-prefix | Het eerste deel van de EVCC-entiteiten, zoals `evcc` in `sensor.evcc_grid_power`. |
    | EVCC-laadpunt | Het middelste deel van `select.<prefix>_<laadpunt>_mode`, zoals `alfen` in `select.evcc_alfen_mode`. |
 
-   BEVCC controleert bij het opslaan of de cookie werkt en of het laadpunt bestaat. Prefix
+   BEVCC controleert bij het opslaan of het inloggen lukt en of het laadpunt bestaat. Prefix
    en laadpunt lees je af aan de entiteit-ID van de EVCC-modus (Instellingen → Apparaten
-   en diensten → Entiteiten, zoek op `_mode`).
+   en diensten → Entiteiten, zoek op `_mode`). Daarna logt BEVCC zelf opnieuw in als de
+   sessie bij Balans verloopt (zie [Inloggen bij Balans](#inloggen-bij-balans)).
+
+   Wil je je wachtwoord niet in Home Assistant zetten, kies dan **Sessiecookie
+   (geavanceerd)** en volg [docs/cookie.md](docs/cookie.md).
 
 5. **Dashboard.** Bewerk een dashboard → *Kaart toevoegen* → *Handmatig* en plak de
    inhoud van [`dashboard/bevcc_dashboard.yaml`](dashboard/bevcc_dashboard.yaml).
@@ -291,8 +297,15 @@ dan vult de thuisaccu (of het net) het verschil aan.
    minuut is `binary_sensor.bevcc_afrr_importsessie` *aan* of *uit*, niet *niet
    beschikbaar*.
 
-De cookie, het prefix of het laadpunt wijzigen gaat via Instellingen → Apparaten en
+Het inloggen, het prefix of het laadpunt wijzigen gaat via Instellingen → Apparaten en
 diensten → BEVCC → ⋮ → *Opnieuw configureren*.
+
+### Van een cookie naar gebruikersnaam en wachtwoord (vanaf 2.0)
+
+Heb je BEVCC 2.0 ingesteld met een sessiecookie? Die blijft werken tot hij verloopt. Stap
+over via BEVCC → ⋮ → *Opnieuw configureren* → **Inloggen met gebruikersnaam en
+wachtwoord**; prefix en laadpunt staan al ingevuld. Verloopt de cookie eerder, dan vraagt
+Home Assistant om opnieuw in te loggen, en kun je daar dezelfde keuze maken.
 
 ## Overstappen van versie 1 (YAML-package)
 
@@ -309,8 +322,8 @@ het package nog draait.
 
 2. **Noteer je instellingen.** Maak een schermafbeelding van de instellingen op de oude
    dashboardkaart. BEVCC neemt ze vanzelf over (stap 7), maar zo kun je het controleren.
-   Kopieer ook de waarde van `bevcc_balans_cookie` uit `/config/secrets.yaml`: die heb je
-   bij stap 6 nodig (of leg een nieuwe cookie vast, zie [docs/cookie.md](docs/cookie.md)).
+   Zorg dat je je gebruikersnaam en wachtwoord voor het Balans-dashboard bij de hand hebt:
+   die heb je bij stap 6 nodig. De cookie uit `secrets.yaml` is niet meer nodig.
 
 3. **Installeer de integratie via HACS**, zoals in [Installatie](#installatie), stap 2.
    Voeg BEVCC nog **niet** toe.
@@ -325,8 +338,9 @@ het package nog draait.
 5. **Herstart Home Assistant.** Eén herstart is genoeg voor de nieuwe integratie en het
    verwijderde package.
 
-6. **Voeg BEVCC toe** zoals in [Installatie](#installatie), stap 4, met dezelfde cookie,
-   prefix en laadpunt als in `secrets.yaml`. Het instellen ruimt de entiteiten op die het
+6. **Voeg BEVCC toe** zoals in [Installatie](#installatie), stap 4, met je gebruikersnaam
+   en wachtwoord voor het Balans-dashboard, en hetzelfde prefix en laadpunt als in
+   `secrets.yaml`. Het instellen ruimt de entiteiten op die het
    package in Home Assistant achterliet (*'wordt niet meer geleverd'*), zodat de
    integratie dezelfde entiteit-ID's krijgt, zoals `sensor.bevcc_afnameprijs` en niet
    `sensor.bevcc_afnameprijs_2`. Entiteiten met dezelfde ID houden hun geschiedenis.
@@ -385,10 +399,10 @@ Deze **veranderen**:
 | `input_text.bevcc_te_herstellen_modus` | `sensor.bevcc_status`, attribuut `te_herstellen_modus` |
 | `input_text.bevcc_te_herstellen_stroom`, `input_text.bevcc_ingestelde_stroom` | `sensor.bevcc_status`, attributen `te_herstellen_stroom` en `ingestelde_stroom` |
 | `sensor.bevcc_balans_dynamisch_prijs` | `sensor.bevcc_dynamische_prijs` (nu ook uit EPEX, attribuut `bron`) |
-| `secrets.yaml`, `input_text.bevcc_evcc_prefix`, `input_text.bevcc_evcc_laadpunt` | de integratie: ⋮ → *Opnieuw configureren* |
+| `secrets.yaml` (cookie, prefix, laadpunt), `input_text.bevcc_evcc_prefix`, `input_text.bevcc_evcc_laadpunt` | de integratie: ⋮ → *Opnieuw configureren* (inloggen met gebruikersnaam en wachtwoord) |
 | `input_boolean.bevcc_standaardwaarden`, `input_text.bevcc_instellingen_versie` | vervallen: nieuwe instellingen krijgen vanzelf een standaardwaarde |
 | `sensor.bevcc_versie`, `sensor.bevcc_laatste_versie`, `binary_sensor.bevcc_update_beschikbaar` | vervallen: HACS meldt updates |
-| de automatiseringen *BEVCC laadstroomregeling*, *standaardwaarden*, *Balans-API bewaking* en *update-melding* | vervallen: zit in de integratie; een verlopen cookie meldt Home Assistant zelf |
+| de automatiseringen *BEVCC laadstroomregeling*, *standaardwaarden*, *Balans-API bewaking* en *update-melding* | vervallen: zit in de integratie; BEVCC logt zelf opnieuw in bij Balans |
 
 **Nieuw** in versie 2: `binary_sensor.bevcc_dynamische_import`, `sensor.bevcc_epex_prijs`,
 `sensor.bevcc_pauzegrens`, `sensor.bevcc_boostgrens`, `sensor.bevcc_exportgrens`,
@@ -456,12 +470,34 @@ updatecontrole en handwerk bij elke update. BEVCC is nu een integratie, via HACS
   (OS, Container, Core). Een app (voorheen add-on) werkt alleen op Home Assistant OS
   en Supervised, en zou via een token en MQTT of de REST-API eigen entiteiten moeten
   nabootsen.
-- **Instellen in de gebruikersinterface**, met controle van de cookie en het laadpunt. Een
-  verlopen cookie meldt Home Assistant zelf, met een formulier voor een nieuwe.
+- **Instellen in de gebruikersinterface**, met controle van het inloggen en het laadpunt.
+  BEVCC logt zelf in bij Balans en opnieuw als de sessie verloopt.
 - **Updates via HACS**, met één klik.
 - **Testbaar.** De beslissingen zijn gewone Python-functies zonder Home Assistant, met
   dezelfde testsituaties en getallen als versie 1; de koppeling met Home Assistant wordt
   apart getest in een echte Home Assistant.
+
+### Inloggen bij Balans
+
+Balans heeft geen openbare API met een sleutel. BEVCC leest daarom je eigen
+Balans-dashboard, en logt daarvoor in zoals je browser dat doet:
+
+- BEVCC opent de inlogpagina van `dashboard.balansenergie.nl`, vult je gebruikersnaam en
+  wachtwoord in het formulier in (met het beveiligingstoken van die pagina) en krijgt een
+  sessie terug. Verloopt die sessie, dan krijgt de API de inlogpagina in plaats van
+  gegevens; BEVCC logt dan één keer opnieuw in.
+- **Je wachtwoord** staat in de configuratie van Home Assistant, net als bij andere
+  integraties met een wachtwoord, en gaat alleen naar `dashboard.balansenergie.nl`. Het
+  staat niet in de diagnose en niet in het log. Wie bij de bestanden of back-ups van je
+  Home Assistant kan, kan het wel lezen: deel die dus niet.
+- **Een eigen verbinding.** De cookies van Balans blijven bij BEVCC en komen niet in de
+  verbinding die Home Assistant met andere integraties deelt.
+- **Geen geblokkeerd account.** Weigert Balans het wachtwoord, dan probeert BEVCC het niet
+  opnieuw maar vraagt Home Assistant om het juiste. Mislukt inloggen om een andere reden
+  (storing, te veel verzoeken), dan wacht BEVCC 5 minuten voor een nieuwe poging.
+- **Liever geen wachtwoord in Home Assistant?** Kies dan bij het instellen de
+  sessiecookie (geavanceerd, zie [docs/cookie.md](docs/cookie.md)). Dan logt BEVCC nooit
+  zelf in, en vraagt Home Assistant om een nieuwe cookie als de sessie verloopt.
 
 ### Modus wisselen in plaats van EVCC's kostenlimiet
 
@@ -837,10 +873,17 @@ Alle entiteiten horen bij het apparaat **BEVCC**.
 `packages/bevcc.yaml` en herstart Home Assistant (zie
 [Overstappen van versie 1](#overstappen-van-versie-1-yaml-package)).
 
-**Home Assistant vraagt om een nieuwe Balans-cookie** (melding bij Instellingen, rode balk
-"Balans-API niet bereikbaar"). De cookie werkt al 10 minuten niet, meestal omdat de sessie
-verlopen is. Log opnieuw in op het Balans-dashboard, leg een nieuwe cookie vast
-([docs/cookie.md](docs/cookie.md)) en plak hem in het formulier.
+**Home Assistant vraagt om opnieuw in te loggen bij Balans** (melding bij Instellingen).
+Met gebruikersnaam en wachtwoord: Balans weigert het wachtwoord, bijvoorbeeld omdat je het
+op het dashboard hebt veranderd. Vul het nieuwe in. Met een sessiecookie: de cookie werkt
+al 10 minuten niet, meestal omdat de sessie verlopen is. Kies dan voortaan voor
+gebruikersnaam en wachtwoord, of leg een nieuwe cookie vast ([docs/cookie.md](docs/cookie.md)).
+
+**Rode balk "Balans-API niet bereikbaar".** BEVCC krijgt geen gegevens van Balans: een
+storing, geen internet, of Balans heeft het inloggen veranderd. BEVCC probeert het elke
+minuut opnieuw (na een mislukte inlogpoging elke 5 minuten). Blijft het zo terwijl het
+dashboard in je browser wel werkt, meld het dan als
+[issue](https://github.com/Freekers/BEVCC/issues).
 
 **Rode balk "EVCC-laadpunt niet gevonden".** De entiteit `select.<prefix>_<laadpunt>_mode`
 bestaat niet (meer) of is onbereikbaar. Controleer de EVCC-integratie, of pas prefix en
@@ -900,7 +943,8 @@ dan als [issue](https://github.com/Freekers/BEVCC/issues).
 **Wat deed BEVCC precies?** Het logboek (op de kaart, of bij `select.bevcc_evcc_modus`)
 toont elke pauze, boost en vrijgave met prijs, bron, netvermogen en thuisaccu. Voor een
 probleemmelding: Instellingen → Apparaten en diensten → BEVCC → ⋮ → *Diagnose downloaden*
-(zonder cookie). Meer detail in het log van Home Assistant krijg je met:
+(zonder gebruikersnaam, wachtwoord of cookie). Meer detail in het log van Home Assistant
+krijg je met:
 
 ```yaml
 logger:
@@ -916,8 +960,8 @@ logger:
   voor jou.
 - BEVCC werkt alleen goed als de prijsgrenzen in EVCC uit staan
   ([Installatie](#installatie), stap 1).
-- De Balans-API is niet openbaar: Balans kan hem zonder aankondiging veranderen of
-  afsluiten, en de cookie moet je af en toe vernieuwen.
+- De Balans-API is niet openbaar: Balans kan hem, of het inloggen, zonder aankondiging
+  veranderen of afsluiten. Met een sessiecookie moet je die af en toe vernieuwen.
 - De onbalanspagina van Tenergy wordt uitgelezen (*scraping*); een andere opmaak kan de
   live prijs en de EPEX-prijs laten wegvallen. Balans geeft alleen tijdens een aFRR-sessie
   een eigen prijs; daarbuiten heeft BEVCC zonder Tenergy geen prijs.
@@ -959,8 +1003,8 @@ echte Home Assistant via `pytest-homeassistant-custom-component` (Python 3.14). 
 pakket worden alleen de integratietests overgeslagen. Bij elke push draaien GitHub Actions
 daarnaast *hassfest* (de controle van Home Assistant) en de controle van HACS.
 
-Bijdragen zijn welkom via issues en pull requests. Plak daarbij nooit je cookie of ruwe
-API-antwoorden met accountgegevens.
+Bijdragen zijn welkom via issues en pull requests. Plak daarbij nooit je wachtwoord, je
+cookie of ruwe API-antwoorden met accountgegevens.
 
 Een nieuwe versie uitbrengen: verhoog de versie in
 [`manifest.json`](custom_components/bevcc/manifest.json) en `VERSIE` in

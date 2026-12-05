@@ -106,7 +106,7 @@ cards:
     card:
       type: markdown
       content: |
-        <ha-alert alert-type="error">Balans-API niet bereikbaar: aFRR-sessies en dynamische import worden niet herkend. Is de sessiecookie verlopen? Dan vraagt Home Assistant na 10 minuten om een nieuwe (Instellingen).</ha-alert>
+        <ha-alert alert-type="error">Balans-API niet bereikbaar: aFRR-sessies en dynamische import worden niet herkend. BEVCC probeert het elke minuut opnieuw. Weigert Balans het wachtwoord of is de sessiecookie verlopen, dan vraagt Home Assistant om opnieuw in te loggen (Instellingen).</ha-alert>
   - type: conditional
     conditions:
       - condition: state

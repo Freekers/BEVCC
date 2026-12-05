@@ -39,6 +39,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: BevccConfigEntry) -> bo
     ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if ok:
         await entry.runtime_data.async_stop()
+        entry.runtime_data.balans.klant.sluit()
     return ok
 
 

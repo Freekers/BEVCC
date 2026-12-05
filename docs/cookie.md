@@ -1,8 +1,10 @@
-# De Balans-cookie vastleggen
+# Inloggen met een sessiecookie (geavanceerd)
 
-BEVCC leest de aFRR-sessies en kwartierprijzen van je eigen Balans-dashboard. Balans
-heeft daar geen openbare API met sleutel voor, dus BEVCC logt in zoals je browser dat
-doet: met de cookie van een ingelogde sessie.
+**De aanbevolen manier is inloggen met je gebruikersnaam en wachtwoord** voor het
+Balans-dashboard: dan logt BEVCC zelf in, en opnieuw als de sessie verloopt (zie
+[Installatie](../README.md#installatie)). Deze pagina is voor wie zijn wachtwoord liever
+niet in Home Assistant zet. BEVCC gebruikt dan de cookie van een sessie waarin jij zelf
+bent ingelogd, en logt nooit zelf in.
 
 > **Behandel de cookie als je wachtwoord.** Met de cookie kan iedereen in je
 > Balans-account. Vul hem alleen in BEVCC in je eigen Home Assistant in, en plak hem
@@ -22,9 +24,9 @@ doet: met de cookie van een ingelogde sessie.
 6. Zoek bij **Headers** → **Verzoekheaders** (*Request Headers*) de regel **`Cookie`**.
    Klik er met de rechtermuisknop op en kies **Waarde kopiëren** (*Copy value*), of
    selecteer de hele waarde achter `Cookie:`.
-7. Plak de waarde in het veld **Balans-cookie** bij het instellen van BEVCC
-   (Instellingen → Apparaten en diensten → Integratie toevoegen → BEVCC). BEVCC test
-   de cookie meteen.
+7. Kies bij het instellen van BEVCC (Instellingen → Apparaten en diensten → Integratie
+   toevoegen → BEVCC) voor **Sessiecookie (geavanceerd)** en plak de waarde in het veld
+   **Balans-cookie**. BEVCC test de cookie meteen.
 8. Sluit het tabblad, maar **log niet uit**: uitloggen maakt de sessie meestal
    ongeldig, en daarmee ook de cookie in Home Assistant.
 9. Controleer na een minuut dat `binary_sensor.bevcc_afrr_importsessie` *aan* of *uit*
@@ -33,10 +35,11 @@ doet: met de cookie van een ingelogde sessie.
 ## Als de cookie verloopt
 
 Hoe lang een sessie geldig blijft bepaalt Balans. Geeft de API 10 minuten lang geen
-gegevens maar een inlogpagina, dan vraagt Home Assistant om een nieuwe cookie
-(Instellingen → *Opnieuw configureren* bij BEVCC, of de melding bij Instellingen). Herhaal
-dan de stappen hierboven en plak de nieuwe cookie daar. Een andere cookie kun je ook zelf
-invullen via BEVCC → ⋮ → *Opnieuw configureren*.
+gegevens maar een inlogpagina, dan vraagt Home Assistant om opnieuw in te loggen (de
+melding bij Instellingen). Kies dan voor gebruikersnaam en wachtwoord, dan heb je er
+voortaan geen omkijken meer naar, of herhaal de stappen hierboven en plak de nieuwe
+cookie. Een andere cookie kun je ook zelf invullen via BEVCC → ⋮ → *Opnieuw
+configureren* → **Sessiecookie (geavanceerd)**.
 
 Zolang de cookie niet werkt:
 
