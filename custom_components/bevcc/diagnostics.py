@@ -1,5 +1,5 @@
 """Diagnose voor een probleemmelding (Apparaten en diensten -> BEVCC -> Diagnose downloaden).
-Zonder cookie en zonder ruwe Balans-gegevens."""
+Zonder gebruikersnaam, wachtwoord, cookie en ruwe Balans-gegevens."""
 from __future__ import annotations
 
 from dataclasses import asdict
@@ -9,7 +9,7 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_COOKIE, VERSIE
+from .const import CONF_COOKIE, CONF_GEBRUIKER, CONF_WACHTWOORD, VERSIE
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
@@ -18,7 +18,8 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
     tenergy = beeld.tenergy
     return {
         "versie": VERSIE,
-        "entry": async_redact_data(dict(entry.data), {CONF_COOKIE}),
+        "entry": async_redact_data(dict(entry.data), {CONF_COOKIE, CONF_GEBRUIKER, CONF_WACHTWOORD}),
+        "inloggen": "gebruikersnaam en wachtwoord" if b.balans.klant.met_wachtwoord else "cookie",
         "instellingen": asdict(b.inst),
         "status": {"status": b.status, "status_sinds": b.status_sinds, "te_herstellen_modus": b.te_herstellen_modus,
                    "te_herstellen_stroom": b.te_herstellen_stroom, "ingestelde_stroom": b.ingestelde_stroom},

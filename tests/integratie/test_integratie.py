@@ -13,6 +13,7 @@ from pathlib import Path
 import aiohttp
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed, mock_restore_cache
+from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMockResponse
 
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.const import EVENT_CALL_SERVICE
@@ -20,12 +21,16 @@ from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.bevcc.const import BALANS_URL, DOMAIN, TENERGY_URL
+from custom_components.bevcc.const import BALANS_URL, DOMAIN, INLOG_URL, TENERGY_URL
 from custom_components.bevcc.logica import STROOM_REGELEN, STROOM_VAST
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
 DEC = json.loads((FIXTURES / "balans_current_prices_dec.json").read_text(encoding="utf-8"))
 DATA = {"cookie": "sessionid=geheim", "evcc_prefix": "evcc", "evcc_laadpunt": "alfen"}
+INLOG = {"username": "klant@example.org", "password": "w8 woord"}
+DATA_INLOG = {**INLOG, "evcc_prefix": "evcc", "evcc_laadpunt": "alfen"}
+INLOGPAGINA = ('<form method="post"><input type="hidden" name="csrfmiddlewaretoken" value="formtoken">'
+               '<input type="text" name="username"><input type="password" name="password"></form>')
 MODUS = "select.evcc_alfen_mode"
 STROOM = "select.evcc_alfen_max_current"
 
@@ -44,6 +49,32 @@ def tenergy_pagina(tijdstip: datetime, afnemen: float, invoeden: float, epex: fl
         reeksen.append({"Id": "APX_PRICES", "Data": [{"Key": f"/Date({q})/", "Value": epex}]})
     return ("<html><script>data = " + json.dumps({"ChartSeries": reeksen})
             + "; serialChart.updateChart(data, 'x');</script></html>")
+
+
+def balans_inlog(aioclient_mock, goed: bool = True) -> None:
+    """Het inlogformulier van Balans (Django): goed = doorverwijzing met sessiecookie,
+    anders komt het formulier terug (fout wachtwoord)."""
+    aioclient_mock.get(INLOG_URL, text=INLOGPAGINA, cookies={"csrftoken": "pot"})
+    if goed:
+        aioclient_mock.post(INLOG_URL, status=302, headers={"Location": "/customer/"},
+                            cookies={"sessionid": "sessie", "csrftoken": "pot2"})
+    else:
+        aioclient_mock.post(INLOG_URL, text=INLOGPAGINA)
+
+
+class Reeks:
+    """Antwoorden op volgorde; het laatste blijft daarna gelden."""
+
+    def __init__(self, *antwoorden: dict) -> None:
+        self.antwoorden = list(antwoorden)
+
+    async def __call__(self, method, url, data):
+        kwargs = self.antwoorden.pop(0) if len(self.antwoorden) > 1 else self.antwoorden[0]
+        return AiohttpClientMockResponse(method=method, url=url, **kwargs)
+
+
+def aanroepen_naar(aioclient_mock, methode: str, url: str) -> list:
+    return [c for c in aioclient_mock.mock_calls if c[0].lower() == methode and str(c[1]) == url]
 
 
 def evcc(hass: HomeAssistant, modus="smart", laadt="on", net=400, accu=0, auto_kw=0.0, soc=70, stroom="16"):
@@ -88,10 +119,10 @@ async def tik(hass: HomeAssistant, freezer, seconden: int = 11, keer: int = 1) -
         await hass.async_block_till_done(wait_background_tasks=True)
 
 
-async def opzetten(hass, aioclient_mock, pagina: str, balans=DEC) -> MockConfigEntry:
+async def opzetten(hass, aioclient_mock, pagina: str, balans=DEC, data=DATA) -> MockConfigEntry:
     aioclient_mock.get(BALANS_URL, json=balans)
     aioclient_mock.get(TENERGY_URL, text=pagina)
-    entry = MockConfigEntry(domain=DOMAIN, data=DATA, unique_id=DOMAIN, title="BEVCC")
+    entry = MockConfigEntry(domain=DOMAIN, data=data, unique_id=DOMAIN, title="BEVCC")
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
@@ -111,29 +142,62 @@ async def nieuwe_prijs(hass, aioclient_mock, entry, pagina: str) -> None:
 
 # --- Instellen -----------------------------------------------------------------------
 
-async def test_instellen(hass: HomeAssistant, aioclient_mock) -> None:
+async def kies(hass: HomeAssistant, keuze: str, bron: str = SOURCE_USER, flow: dict | None = None) -> dict:
+    """Open het menu (of gebruik het gegeven menu) en kies hoe BEVCC inlogt."""
+    flow = flow or await hass.config_entries.flow.async_init(DOMAIN, context={"source": bron})
+    assert flow["type"] is FlowResultType.MENU
+    assert flow["menu_options"] == ["inloggen", "cookie"]
+    formulier = await hass.config_entries.flow.async_configure(flow["flow_id"], {"next_step_id": keuze})
+    assert formulier["type"] is FlowResultType.FORM and formulier["step_id"] == keuze
+    return formulier
+
+
+async def test_instellen_met_wachtwoord(hass: HomeAssistant, aioclient_mock) -> None:
+    evcc(hass)
+    balans_inlog(aioclient_mock)
+    aioclient_mock.get(BALANS_URL, json=DEC)
+    aioclient_mock.get(TENERGY_URL, text=tenergy_pagina(datetime.now(timezone.utc), 100.0, 90.0))
+    formulier = await kies(hass, "inloggen")
+    result = await hass.config_entries.flow.async_configure(
+        formulier["flow_id"], {**DATA_INLOG, "username": " klant@example.org ", "evcc_laadpunt": "alfen "})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == DATA_INLOG  # het wachtwoord blijft zoals het is, ook met spaties
+    # Inloggen zoals een browser: CSRF-token uit het formulier en de cookie, met Referer en Origin.
+    # (Daarna start BEVCC en logt het met een eigen sessie nog een keer in.)
+    _, _, formulierdata, koppen = aanroepen_naar(aioclient_mock, "post", INLOG_URL)[0]
+    assert formulierdata == {"csrfmiddlewaretoken": "formtoken", "username": "klant@example.org", "password": "w8 woord"}
+    assert koppen["Cookie"] == "csrftoken=pot"
+    assert koppen["Referer"] == INLOG_URL and koppen["Origin"] == "https://dashboard.balansenergie.nl"
+    _, _, _, koppen = aanroepen_naar(aioclient_mock, "get", BALANS_URL)[0]
+    assert koppen["Cookie"] == "csrftoken=pot2; sessionid=sessie"
+
+
+async def test_instellen_met_cookie(hass: HomeAssistant, aioclient_mock) -> None:
     evcc(hass)
     aioclient_mock.get(BALANS_URL, json=DEC)
-    flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    assert flow["type"] is FlowResultType.FORM
+    formulier = await kies(hass, "cookie")
     result = await hass.config_entries.flow.async_configure(
-        flow["flow_id"], {"cookie": " sessionid=geheim ", "evcc_prefix": "evcc", "evcc_laadpunt": "alfen "})
+        formulier["flow_id"], {"cookie": " sessionid=geheim ", "evcc_prefix": "evcc", "evcc_laadpunt": "alfen "})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == DATA
     assert aioclient_mock.mock_calls[0][3]["Cookie"] == "sessionid=geheim"
+    assert not aanroepen_naar(aioclient_mock, "post", INLOG_URL)  # met een cookie logt BEVCC nooit in
 
 
-@pytest.mark.parametrize("antwoord, laadpunt, fout", [
-    (dict(text="<html>Inloggen</html>"), "alfen", {"cookie": "cookie_ongeldig"}),
-    (dict(json=DEC), "garage", {"evcc_laadpunt": "laadpunt_onbekend"}),
-    (dict(exc=aiohttp.ClientError()), "alfen", {"base": "geen_verbinding"}),
+@pytest.mark.parametrize("keuze, invoer, inloggen, antwoord, fout", [
+    ("cookie", DATA, None, dict(text="<html>Inloggen</html>"), {"cookie": "cookie_ongeldig"}),
+    ("cookie", {**DATA, "evcc_laadpunt": "garage"}, None, dict(json=DEC), {"evcc_laadpunt": "laadpunt_onbekend"}),
+    ("cookie", DATA, None, dict(exc=aiohttp.ClientError()), {"base": "geen_verbinding"}),
+    ("inloggen", DATA_INLOG, False, dict(json=DEC), {"base": "inlog_ongeldig"}),
+    ("inloggen", DATA_INLOG, True, dict(text="<html>Inloggen</html>"), {"base": "geen_gegevens"}),
 ])
-async def test_instellen_fouten(hass: HomeAssistant, aioclient_mock, antwoord, laadpunt, fout) -> None:
+async def test_instellen_fouten(hass: HomeAssistant, aioclient_mock, keuze, invoer, inloggen, antwoord, fout) -> None:
     evcc(hass)
+    if inloggen is not None:
+        balans_inlog(aioclient_mock, goed=inloggen)
     aioclient_mock.get(BALANS_URL, **antwoord)
-    flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    result = await hass.config_entries.flow.async_configure(
-        flow["flow_id"], {**DATA, "evcc_laadpunt": laadpunt})
+    formulier = await kies(hass, keuze)
+    result = await hass.config_entries.flow.async_configure(formulier["flow_id"], invoer)
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == fout
 
@@ -168,9 +232,8 @@ async def test_overstap_houdt_entiteit_ids(hass: HomeAssistant, aioclient_mock, 
     evcc(hass)
     aioclient_mock.get(BALANS_URL, json=DEC)
     aioclient_mock.get(TENERGY_URL, text=tenergy_pagina(datetime.now(timezone.utc), 100.0, 90.0))
-    flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    assert flow["type"] is FlowResultType.FORM
-    result = await hass.config_entries.flow.async_configure(flow["flow_id"], DATA)
+    formulier = await kies(hass, "cookie")
+    result = await hass.config_entries.flow.async_configure(formulier["flow_id"], DATA)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done(wait_background_tasks=True)
 
@@ -187,15 +250,80 @@ async def test_maar_een_keer(hass: HomeAssistant) -> None:
     assert flow["type"] is FlowResultType.ABORT and flow["reason"] == "already_configured"
 
 
-async def test_nieuwe_cookie(hass: HomeAssistant, aioclient_mock, freezer) -> None:
+async def test_verlopen_cookie_wordt_inloggen(hass: HomeAssistant, aioclient_mock, freezer) -> None:
+    # Een cookie uit 2.0 verloopt: opnieuw inloggen kan meteen met gebruikersnaam en wachtwoord
     freezer.move_to("2026-10-17 12:18:00+00:00")
     evcc(hass)
     entry = await opzetten(hass, aioclient_mock, tenergy_pagina(datetime(2026, 10, 17, 12, 16, tzinfo=timezone.utc), 100, 50))
+    balans_inlog(aioclient_mock)
     flow = await entry.start_reauth_flow(hass)
     assert flow["step_id"] == "reauth_confirm"
-    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {"cookie": "sessionid=nieuw"})
+    formulier = await kies(hass, "inloggen", flow=flow)
+    assert set(formulier["data_schema"].schema) == {"username", "password"}  # alleen de inloggegevens
+    result = await hass.config_entries.flow.async_configure(formulier["flow_id"], INLOG)
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "reauth_successful"
-    assert entry.data["cookie"] == "sessionid=nieuw"
+    assert entry.data == DATA_INLOG  # de cookie is weg, het laadpunt blijft
+
+
+async def test_opnieuw_inloggen_met_wachtwoord(hass: HomeAssistant, aioclient_mock, freezer) -> None:
+    freezer.move_to("2026-10-17 12:18:00+00:00")
+    evcc(hass)
+    balans_inlog(aioclient_mock)
+    entry = await opzetten(hass, aioclient_mock, tenergy_pagina(datetime(2026, 10, 17, 12, 16, tzinfo=timezone.utc), 100, 50),
+                           data=DATA_INLOG)
+    flow = await entry.start_reauth_flow(hass)
+    # Met een wachtwoord direct naar het formulier, met de gebruikersnaam al ingevuld
+    assert flow["type"] is FlowResultType.FORM and flow["step_id"] == "inloggen"
+    voorstel = {str(k): (k.description or {}).get("suggested_value") for k in flow["data_schema"].schema}
+    assert voorstel == {"username": "klant@example.org", "password": None}
+    aioclient_mock.clear_requests()
+    balans_inlog(aioclient_mock)
+    aioclient_mock.get(BALANS_URL, json=DEC)
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], {**INLOG, "password": "nieuw"})
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "reauth_successful"
+    assert entry.data == {**DATA_INLOG, "password": "nieuw"}
+
+
+async def test_opnieuw_configureren_naar_wachtwoord(hass: HomeAssistant, aioclient_mock, freezer) -> None:
+    freezer.move_to("2026-10-17 12:18:00+00:00")
+    evcc(hass)
+    entry = await opzetten(hass, aioclient_mock, tenergy_pagina(datetime(2026, 10, 17, 12, 16, tzinfo=timezone.utc), 100, 50))
+    balans_inlog(aioclient_mock)
+    flow = await entry.start_reconfigure_flow(hass)
+    formulier = await kies(hass, "inloggen", flow=flow)
+    result = await hass.config_entries.flow.async_configure(formulier["flow_id"], DATA_INLOG)
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "reconfigure_successful"
+    assert entry.data == DATA_INLOG
+
+
+async def test_verlopen_sessie_logt_zelf_opnieuw_in(hass: HomeAssistant, aioclient_mock, freezer) -> None:
+    freezer.move_to("2026-10-17 12:18:00+00:00")
+    evcc(hass)
+    balans_inlog(aioclient_mock)
+    aioclient_mock.get(BALANS_URL, side_effect=Reeks(dict(json=DEC), dict(text="<html>Inloggen</html>"), dict(json=DEC)))
+    await opzetten(hass, aioclient_mock, tenergy_pagina(datetime(2026, 10, 17, 12, 16, tzinfo=timezone.utc), 100, 50),
+                   data=DATA_INLOG)
+    assert len(aanroepen_naar(aioclient_mock, "post", INLOG_URL)) == 1
+    assert hass.states.get("binary_sensor.bevcc_afrr_importsessie").state != "unavailable"
+    # Een minuut later is de sessie verlopen: BEVCC logt één keer opnieuw in en heeft weer gegevens
+    await tik(hass, freezer, 61)
+    assert len(aanroepen_naar(aioclient_mock, "post", INLOG_URL)) == 2
+    assert len(aanroepen_naar(aioclient_mock, "get", BALANS_URL)) == 3
+    assert hass.states.get("binary_sensor.bevcc_afrr_importsessie").state != "unavailable"
+    assert not hass.config_entries.flow.async_progress()
+
+
+async def test_fout_wachtwoord_vraagt_opnieuw_inloggen(hass: HomeAssistant, aioclient_mock, freezer) -> None:
+    freezer.move_to("2026-10-17 12:18:00+00:00")
+    evcc(hass)
+    balans_inlog(aioclient_mock, goed=False)
+    await opzetten(hass, aioclient_mock, tenergy_pagina(datetime(2026, 10, 17, 12, 16, tzinfo=timezone.utc), 100, 50),
+                   data=DATA_INLOG)
+    flows = hass.config_entries.flow.async_progress()
+    assert [f["context"]["source"] for f in flows] == ["reauth"]
+    # Geen nieuwe inlogpogingen met het foute wachtwoord
+    await tik(hass, freezer, 61, keer=3)
+    assert len(aanroepen_naar(aioclient_mock, "post", INLOG_URL)) == 1
 
 
 # --- Entiteiten --------------------------------------------------------------------------
@@ -325,6 +453,19 @@ async def test_diagnose_zonder_cookie(hass: HomeAssistant, aioclient_mock, freez
     diagnose = await async_get_config_entry_diagnostics(hass, entry)
     assert "geheim" not in json.dumps(diagnose)
     assert diagnose["prijzen"]["afnameprijs"] == 0.25185
+    assert diagnose["inloggen"] == "cookie"
+
+
+async def test_diagnose_zonder_wachtwoord(hass: HomeAssistant, aioclient_mock, freezer) -> None:
+    from custom_components.bevcc.diagnostics import async_get_config_entry_diagnostics
+
+    freezer.move_to("2026-10-17 12:18:00+00:00")
+    evcc(hass)
+    balans_inlog(aioclient_mock)
+    entry = await opzetten(hass, aioclient_mock, tenergy_pagina(datetime(2026, 10, 17, 12, 16, tzinfo=timezone.utc), 100, 50),
+                           data=DATA_INLOG)
+    tekst = json.dumps(await async_get_config_entry_diagnostics(hass, entry))
+    assert "w8 woord" not in tekst and "klant@example.org" not in tekst and "pot2" not in tekst
 
 
 async def test_verwijderen_zet_evcc_terug(hass: HomeAssistant, aioclient_mock, freezer, aanroepen) -> None:

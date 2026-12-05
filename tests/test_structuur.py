@@ -54,8 +54,15 @@ def test_vertalingen_compleet():
     en = json.loads((PAKKET / "translations" / "en.json").read_text(encoding="utf-8"))
     assert _sleutels(nl) == _sleutels(en)
     flow = (PAKKET / "config_flow.py").read_text(encoding="utf-8")
-    for fout in set(re.findall(r'"(cookie_ongeldig|geen_verbinding|laadpunt_onbekend)"', flow)):
-        assert fout in nl["config"]["error"]
+    fouten = set(re.findall(r'fouten\[[^\]]+\] = "(\w+)"', flow))
+    assert fouten == set(nl["config"]["error"])
+    keuzes = re.findall(r'"(\w+)"', re.search(r"INLOGWIJZE = \[(.*?)\]", flow).group(1))
+    assert keuzes == ["inloggen", "cookie"]
+    for stap, inhoud in nl["config"]["step"].items():
+        if "menu_options" in inhoud:
+            assert list(inhoud["menu_options"]) == keuzes, stap
+    for keuze in keuzes:
+        assert keuze in nl["config"]["step"] and f"async def async_step_{keuze}(" in flow
     for stap in re.findall(r'step_id="(\w+)"', flow):
         assert stap in nl["config"]["step"]
     for reden in re.findall(r'reason="(\w+)"', flow):
