@@ -492,3 +492,16 @@ async def test_dashboard_gebruikt_bestaande_entiteiten(hass: HomeAssistant, aioc
     assert verwezen
     ontbreekt = {e for e in verwezen if hass.states.get(e) is None}
     assert not ontbreekt, ontbreekt
+
+
+async def test_icoon_via_brands(hass: HomeAssistant, hass_client) -> None:
+    """Home Assistant (2026.3+) toont het eigen icoon uit custom_components/bevcc/brand/."""
+    from homeassistant.setup import async_setup_component
+
+    assert await async_setup_component(hass, "brands", {})
+    client = await hass_client()
+    brand = Path(__file__).resolve().parents[2] / "custom_components" / DOMAIN / "brand"
+    for naam in ("icon.png", "icon@2x.png"):
+        antwoord = await client.get(f"/api/brands/integration/{DOMAIN}/{naam}?placeholder=no")
+        assert antwoord.status == 200, naam
+        assert await antwoord.read() == (brand / naam).read_bytes()

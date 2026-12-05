@@ -6,7 +6,7 @@ import logging
 
 DOMAIN = "bevcc"
 NAAM = "BEVCC"
-VERSIE = "2.1.0"
+VERSIE = "2.1.1"
 LOGGER = logging.getLogger(__package__)
 
 # Inloggen bij Balans: gebruikersnaam en wachtwoord (zelfde sleutels als Home Assistant),

@@ -109,3 +109,17 @@ def test_vertalingen_volgens_hassfest():
             assert tekst == tekst.strip(), plek
             assert not re.search(r"'\{\w+\}'", tekst), plek
             assert not re.search(r"\[%key:[^%]+%\].*\[%key:[^%]+%\]", tekst), plek
+
+
+def _png(pad) -> tuple[int, int, int]:
+    """Breedte, hoogte en kleurtype uit de kop van een PNG (zonder Pillow)."""
+    kop = pad.read_bytes()[:26]
+    assert kop[:8] == b"\x89PNG\r\n\x1a\n" and kop[12:16] == b"IHDR", pad
+    return int.from_bytes(kop[16:20], "big"), int.from_bytes(kop[20:24], "big"), kop[25]
+
+
+def test_icoon_volgens_brands():
+    # Home Assistant (2026.3+) en HACS lezen het icoon uit brand/: vierkant, 256 en 512 pixels,
+    # PNG met transparantie (kleurtype 6 = RGBA)
+    for naam, maat in (("icon.png", 256), ("icon@2x.png", 512)):
+        assert _png(PAKKET / "brand" / naam) == (maat, maat, 6), naam

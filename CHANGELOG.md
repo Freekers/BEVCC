@@ -5,6 +5,21 @@ Alle noemenswaardige wijzigingen in BEVCC. Versies volgen
 (2.0.0) betekent dat je iets moet aanpassen (bijvoorbeeld je installatie of je
 dashboard); dat staat dan bij die versie.
 
+## [2.1.1] - 2026-12-05
+
+### Toegevoegd
+
+- Een eigen icoon voor BEVCC, in Instellingen → Apparaten en diensten en in HACS (vanaf Home
+  Assistant 2026.3).
+
+### Gewijzigd
+
+- Dashboardkaart: *Boost bij* en *Prijsgrenzen* staan bovenaan de instellingen, onder een
+  kop *Instellingen*. De EVCC-modus staat bij de toestand. Plak de kaart opnieuw om dit te
+  zien.
+- README: de dashboardkaart is optioneel. BEVCC werkt ook zonder; alle instellingen staan
+  ook op de pagina van het apparaat BEVCC.
+
 ## [2.1.0] - 2026-12-05
 
 ### Toegevoegd
