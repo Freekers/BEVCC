@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Dank voor je melding. **Plak nooit je Balans-cookie, je secrets.yaml of ruwe
-        API-antwoorden met accountgegevens.** BEVCC is een fanproject en niet van
+        Dank voor je melding. **Plak nooit je Balans-cookie of ruwe API-antwoorden met
+        accountgegevens.** BEVCC is een fanproject en niet van
         Balans Energie: met vragen over je contract of factuur kun je hier niet terecht.
   - type: textarea
     id: wat
@@ -26,16 +26,16 @@ body:
     attributes:
       label: Toestand op dat moment
       description: >-
-        Waarden van sensor.bevcc_doel, input_select.bevcc_status, sensor.bevcc_afnameprijs,
-        sensor.bevcc_prijsbron, binary_sensor.bevcc_afrr_importsessie, de EVCC-modus en het
-        logboek van de dashboardkaart. Een trace van 'BEVCC prijssturing' helpt ook
-        (Instellingen → Automatiseringen → BEVCC prijssturing → Traces → downloaden).
+        Het logboek van de dashboardkaart en de diagnose van BEVCC (Instellingen → Apparaten en
+        diensten → BEVCC → ⋮ → Diagnose downloaden; daar staat de cookie niet in). Of anders de
+        waarden van sensor.bevcc_doel, sensor.bevcc_status, sensor.bevcc_afnameprijs,
+        sensor.bevcc_prijsbron, binary_sensor.bevcc_afrr_importsessie en de EVCC-modus.
       render: text
   - type: input
     id: bevcc
     attributes:
       label: BEVCC-versie
-      placeholder: "1.0.0"
+      placeholder: "2.0.0"
     validations:
       required: true
   - type: input
@@ -55,5 +55,5 @@ body:
     attributes:
       label: Privacy
       options:
-        - label: Ik heb geen cookie, secrets of persoonlijke gegevens in deze melding gezet.
+        - label: Ik heb geen cookie of persoonlijke gegevens in deze melding gezet.
           required: true

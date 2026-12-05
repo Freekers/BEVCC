@@ -11,13 +11,13 @@ permissions:
 
 jobs:
   tests:
-    name: yamllint en tests
+    name: yamllint en tests (in Home Assistant)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
-          python-version: "3.13"
+          python-version: "3.14"
       - name: Afhankelijkheden installeren
         run: pip install -r requirements-dev.txt
       - name: yamllint
@@ -25,27 +25,21 @@ jobs:
       - name: Tests
         run: pytest -v
 
-  # In de officiële Home Assistant-container (stable): dezelfde omgeving als bij
-  # gebruikers, met alle afhankelijkheden al geïnstalleerd. Buiten een container
-  # of virtualenv installeert check_config zijn eigen afhankelijkheden in een
-  # aparte map en kan ze daarna niet laden.
-  home-assistant:
-    name: Configuratiecontrole Home Assistant
+  # De controle van Home Assistant zelf op manifest, vertalingen en opbouw
+  hassfest:
+    name: hassfest
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Testconfiguratie maken
-        run: |
-          mkdir -p ci-config/packages
-          cp packages/bevcc.yaml ci-config/packages/
-          cp secrets.example.yaml ci-config/secrets.yaml
-          printf 'homeassistant:\n  packages: !include_dir_named packages\n' > ci-config/configuration.yaml
-      - name: Home Assistant-container ophalen
-        run: docker pull ghcr.io/home-assistant/home-assistant:stable
-      - name: Configuratie controleren
-        run: >-
-          docker run --rm
-          --volume "$PWD/ci-config:/config"
-          --entrypoint python3
-          ghcr.io/home-assistant/home-assistant:stable
-          -m homeassistant --script check_config --config /config
+      - uses: actions/checkout@v5
+      - uses: home-assistant/actions/hassfest@master
+
+  # De controle van HACS (repository, manifest, hacs.json). 'brands': geen logo
+  # in de brands-repository van Home Assistant (dat is optioneel).
+  hacs:
+    name: HACS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: integration
+          ignore: brands

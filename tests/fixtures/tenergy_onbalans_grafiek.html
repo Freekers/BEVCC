@@ -3,14 +3,15 @@
 <!-- Synthetische testpagina in de vorm van services.tenergy.nl/public.aspx/actualimbalanceprices,
      met de grafiekdata (minuutwaarden met tijdstempel) en de tabel. De grafiek wijkt bewust af van
      de tabel, zodat de test laat zien welke bron gelezen is. Minuten op 2026-10-17 (UTC):
-     12:14, 12:15, 12:16; daarnaast een vooruitgeschoven punt in 2099 en een punt dat niet op een
+     12:14, 12:15, 12:16, en EPEX-prijzen per
+     kwartier (12:00: 95,00; 12:15: -12,50); daarnaast een vooruitgeschoven punt in 2099 en een punt dat niet op een
      hele minuut valt, die allebei niet mogen tellen. -->
 <head><title>Actuele voorspelde onbalansprijzen - Tenergy Services</title></head>
 <body>
 <script type="text/javascript">
   var serialChart = new SerialChart();
   data = {"YAxises":[],"ChartSeries":[
-    {"Id":"APX_PRICES","Name":null,"Data":[{"Key":"/Date(1792239360000)/","Value":99.99}]},
+    {"Id":"APX_PRICES","Name":null,"Data":[{"Key":"/Date(1792238400000)/","Value":95.0},{"Key":"/Date(1792239300000)/","Value":-12.5},{"Key":"/Date(1792239360000)/","Value":-12.5}]},
     {"Id":"PRICES_TAKE","Name":null,"Data":[
       {"Key":"/Date(1792239240000)/","Value":229.0},
       {"Key":"/Date(1792239300000)/","Value":1234.56},

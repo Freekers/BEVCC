@@ -2,8 +2,61 @@
 
 Alle noemenswaardige wijzigingen in BEVCC. Versies volgen
 [Semantic Versioning](https://semver.org/lang/nl/): een nieuwe hoofdversie
-(2.0.0) betekent dat je iets moet aanpassen (bijvoorbeeld in secrets.yaml of je
+(2.0.0) betekent dat je iets moet aanpassen (bijvoorbeeld je installatie of je
 dashboard); dat staat dan bij die versie.
+
+## [2.0.0] - 2026-12-05
+
+BEVCC is nu een **integratie** voor Home Assistant, te installeren via HACS, in plaats
+van een YAML-package. Instellen gaat via de gebruikersinterface; `secrets.yaml` en
+`packages/bevcc.yaml` zijn niet meer nodig. **Overstappen vraagt een paar stappen: zie
+[Overstappen van versie 1](README.md#overstappen-van-versie-1-yaml-package) in de README.**
+
+### Toegevoegd
+
+- Instellen via *Instellingen → Apparaten en diensten*: Balans-cookie, EVCC-prefix en
+  laadpunt, met controle bij het invullen. Werkt de cookie 10 minuten niet, dan vraagt
+  Home Assistant om een nieuwe (in plaats van een melding). Prefix, laadpunt en cookie
+  wijzig je via *Opnieuw configureren*. *Diagnose downloaden* voor een probleemmelding
+  (zonder cookie).
+- **Prijsgrenzen vast of t.o.v. EPEX** (`select.bevcc_prijsgrenzen`): pauze, boost en boost
+  bij export als percentage boven of onder de all-in EPEX-prijs van het kwartier
+  (standaard +20 %, −20 % en −10 %), bijvoorbeeld 'pauze als de prijs 20 % boven EPEX
+  ligt'. Zonder EPEX-prijs gelden de vaste grenzen. De pauzegrens zakt niet onder € 0,00:
+  ook bij een negatieve EPEX-prijs pauzeert BEVCC nooit terwijl je betaald krijgt om af te
+  nemen. De EPEX-prijs komt van dezelfde pagina van Tenergy als de onbalansprijs. Nieuwe sensoren: `sensor.bevcc_epex_prijs`,
+  `sensor.bevcc_pauzegrens`, `sensor.bevcc_boostgrens` en `sensor.bevcc_exportgrens` (de
+  grenzen die nu gelden).
+- **Laadstroom bij boost** (`select.bevcc_laadstroom_bij_boost`): *vol vermogen*, *regelen op
+  import/export* (de regeling uit 1.4) of *vaste laadstroom* (`number.bevcc_vaste_laadstroom`).
+- Hoofdschakelaar `switch.bevcc_actief` (was: de automatisering *BEVCC prijssturing* aan/uit).
+  Uitzetten tijdens een pauze of boost zet EVCC meteen terug.
+- Verwijder je BEVCC tijdens een pauze of boost, dan zet BEVCC EVCC eerst terug.
+
+### Gewijzigd
+
+- **Balans-API van 20 november 2026**: in ingeplande dynamische kwartieren geeft Balans
+  geen prijs meer (`day_ahead_import: null`). BEVCC herkent dynamische import nu aan het
+  plan (`dayAheadPlans`, nieuw: `binary_sensor.bevcc_dynamische_import`) en vult de prijs
+  aan met de EPEX-prijs. Versie 1.4 zag dynamische import sinds 20 november niet meer.
+- Bij de overstap neemt BEVCC je instellingen over uit de helpers van versie 1, zolang Home
+  Assistant die nog kent (tot 7 dagen na het verwijderen van het package). Het instellen
+  ruimt de achtergebleven entiteiten van het package op, zodat de integratie dezelfde
+  entiteit-ID's krijgt (geen `sensor.bevcc_afnameprijs_2`). Draait het package nog, dan
+  weigert het instellen.
+- Andere entiteit-ID's voor de instellingen (`number.`, `select.`, `switch.` in plaats van
+  `input_…`) en de status (`sensor.bevcc_status`); zie de tabel in de README. Nieuwe
+  dashboardkaart.
+- Updates via HACS. De eigen updatecontrole van BEVCC (`sensor.bevcc_versie`,
+  `sensor.bevcc_laatste_versie`, `binary_sensor.bevcc_update_beschikbaar`) is weg.
+- De sturing is Python in plaats van templates en automatiseringen. Het gedrag is gelijk;
+  de tests van versie 1 draaien met dezelfde situaties en getallen.
+- *Dynamisch + aFRR* zonder gemengde prijs van Balans: de kwartierprijs is het gemiddelde,
+  zoals Balans hem toonde.
+
+### Verwijderd
+
+- `packages/bevcc.yaml`, `secrets.example.yaml` en de automatiseringen van versie 1.
 
 ## [1.4.1] - 2026-11-18
 

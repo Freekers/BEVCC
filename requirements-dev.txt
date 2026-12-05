@@ -1,4 +1,4 @@
-pytest>=8
-PyYAML>=6
-Jinja2>=3.1
+# Tests draaien in Home Assistant zelf (Python 3.14). Deze versie hoort bij
+# Home Assistant 2026.10.4.
+pytest-homeassistant-custom-component==0.13.375
 yamllint>=1.35

@@ -1,0 +1,22 @@
+{
+  "domain": "bevcc",
+  "name": "BEVCC (Balans Energie EVCC Companion)",
+  "after_dependencies": [
+    "logbook"
+  ],
+  "categories": [
+    "energy.ev_charging",
+    "energy.energy_prices"
+  ],
+  "codeowners": [
+    "@Freekers"
+  ],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/Freekers/BEVCC",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/Freekers/BEVCC/issues",
+  "requirements": [],
+  "version": "2.0.0"
+}
