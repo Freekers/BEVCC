@@ -12,7 +12,7 @@
         "data_description": {
           "cookie": "De hele Cookie-header van een ingelogde sessie op dashboard.balansenergie.nl. Deel hem met niemand.",
           "evcc_prefix": "Het eerste deel van de EVCC-entiteiten, zoals 'evcc' in sensor.evcc_grid_power.",
-          "evcc_laadpunt": "Het middelste deel van select.<prefix>_<laadpunt>_mode, zoals 'alfen' in select.evcc_alfen_mode."
+          "evcc_laadpunt": "Het middelste deel van select.PREFIX_LAADPUNT_mode, zoals 'alfen' in select.evcc_alfen_mode."
         }
       },
       "reconfigure": {
@@ -35,7 +35,7 @@
     "error": {
       "cookie_ongeldig": "Balans geeft met deze cookie geen gegevens (inlogpagina). Log opnieuw in en kopieer de hele Cookie-header.",
       "geen_verbinding": "Balans Energie is niet bereikbaar. Probeer het later opnieuw.",
-      "laadpunt_onbekend": "select.<prefix>_<laadpunt>_mode bestaat niet. Controleer prefix en laadpunt (en of de EVCC-integratie werkt)."
+      "laadpunt_onbekend": "select.PREFIX_LAADPUNT_mode bestaat niet. Controleer prefix en laadpunt (en of de EVCC-integratie werkt)."
     },
     "abort": {
       "already_configured": "BEVCC is al ingesteld.",

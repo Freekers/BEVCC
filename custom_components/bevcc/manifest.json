@@ -1,8 +1,16 @@
 {
   "domain": "bevcc",
   "name": "BEVCC (Balans Energie EVCC Companion)",
-  "after_dependencies": ["logbook"],
-  "codeowners": ["@Freekers"],
+  "after_dependencies": [
+    "logbook"
+  ],
+  "categories": [
+    "energy.ev_charging",
+    "energy.energy_prices"
+  ],
+  "codeowners": [
+    "@Freekers"
+  ],
   "config_flow": true,
   "dependencies": [],
   "documentation": "https://github.com/Freekers/BEVCC",

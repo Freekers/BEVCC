@@ -80,3 +80,25 @@ def test_github_repo_overal_gelijk():
                (PAKKET / "entity.py").read_text(encoding="utf-8")]
     repos = {r for t in teksten for r in re.findall(r"github\.com/([A-Za-z0-9_.-]+/BEVCC)", t)}
     assert repos == {"Freekers/BEVCC"}
+
+
+def _teksten(d: dict, pad: str = ""):
+    for k, v in d.items():
+        if isinstance(v, dict):
+            yield from _teksten(v, f"{pad}{k}.")
+        else:
+            yield f"{pad}{k}", v
+
+
+def test_vertalingen_volgens_hassfest():
+    # Dezelfde regels als hassfest: geen HTML (ook geen <prefix>), geen spaties aan begin
+    # of eind, geen placeholders tussen enkele aanhalingstekens, geen samengestelde verwijzingen
+    for taal in ("nl", "en"):
+        vertaling = json.loads((PAKKET / "translations" / f"{taal}.json").read_text(encoding="utf-8"))
+        for sleutel, tekst in _teksten(vertaling):
+            plek = f"{taal}.json: {sleutel}"
+            assert isinstance(tekst, str), plek
+            assert not re.search(r"<[a-z].*?>", tekst, re.IGNORECASE), plek
+            assert tekst == tekst.strip(), plek
+            assert not re.search(r"'\{\w+\}'", tekst), plek
+            assert not re.search(r"\[%key:[^%]+%\].*\[%key:[^%]+%\]", tekst), plek

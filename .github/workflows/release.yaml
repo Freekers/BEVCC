@@ -16,7 +16,7 @@ jobs:
     name: Tag gelijk aan de versie in manifest.json
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Vergelijken
         run: |
           tag="${GITHUB_REF_NAME#v}"
