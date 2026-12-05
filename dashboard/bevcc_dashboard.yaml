@@ -1,4 +1,6 @@
 # BEVCC - dashboardkaart (versie 2: de integratie)
+# Optioneel: BEVCC werkt ook zonder deze kaart. Alle instellingen staan ook op de pagina van
+# het apparaat BEVCC (Instellingen -> Apparaten en diensten -> BEVCC).
 # Dashboard bewerken -> Kaart toevoegen -> Handmatig -> alles hieronder plakken.
 # Werkt alleen samen met de BEVCC-integratie (custom_components/bevcc), niet meer met
 # het oude YAML-package. De grenzen hieronder zijn de grenzen die nu gelden: vaste
@@ -163,21 +165,23 @@ cards:
       - type: tile
         entity: sensor.bevcc_net_vermogen
         name: Net (+ = afname)
-
-  # --- Instellingen ---
   - type: tile
     entity: select.bevcc_evcc_modus
     name: EVCC-modus
     features:
       - type: select-options
-  - type: tile
-    entity: select.bevcc_prijsgrenzen
-    name: Prijsgrenzen
-    features:
-      - type: select-options
+
+  # --- Instellingen (de belangrijkste eerst) ---
+  - type: heading
+    heading: Instellingen
   - type: tile
     entity: select.bevcc_boost_bij
     name: Boost bij
+    features:
+      - type: select-options
+  - type: tile
+    entity: select.bevcc_prijsgrenzen
+    name: Prijsgrenzen
     features:
       - type: select-options
   - type: tile

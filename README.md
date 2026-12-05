@@ -290,12 +290,16 @@ dan vult de thuisaccu (of het net) het verschil aan.
    Wil je je wachtwoord niet in Home Assistant zetten, kies dan **Sessiecookie
    (geavanceerd)** en volg [docs/cookie.md](docs/cookie.md).
 
-5. **Dashboard.** Bewerk een dashboard → *Kaart toevoegen* → *Handmatig* en plak de
-   inhoud van [`dashboard/bevcc_dashboard.yaml`](dashboard/bevcc_dashboard.yaml).
+5. **Dashboard (optioneel).** BEVCC werkt ook zonder dashboardkaart: alle instellingen
+   staan ook op de pagina van het apparaat BEVCC (Instellingen → Apparaten en diensten →
+   BEVCC). De kaart zet de belangrijkste instellingen bovenaan en laat zien wat BEVCC doet,
+   met de grenzen die nu gelden en meldingen als er iets mis is. Bewerk een dashboard →
+   *Kaart toevoegen* → *Handmatig* en plak de inhoud van
+   [`dashboard/bevcc_dashboard.yaml`](dashboard/bevcc_dashboard.yaml).
 
-6. **Controleren.** Op de kaart hoort een prijs te staan, en geen rode balken. Na een
-   minuut is `binary_sensor.bevcc_afrr_importsessie` *aan* of *uit*, niet *niet
-   beschikbaar*.
+6. **Controleren.** Op de kaart hoort een prijs te staan, en geen rode balken. Zonder kaart:
+   `sensor.bevcc_afnameprijs` heeft een prijs. Na een minuut is
+   `binary_sensor.bevcc_afrr_importsessie` *aan* of *uit*, niet *niet beschikbaar*.
 
 Het inloggen, het prefix of het laadpunt wijzigen gaat via Instellingen → Apparaten en
 diensten → BEVCC → ⋮ → *Opnieuw configureren*.
@@ -356,8 +360,8 @@ het package nog draait.
    gedrag als versie 1) en *Actief* = aan.
 
 8. **Vervang de dashboardkaart** door de nieuwe
-   [`dashboard/bevcc_dashboard.yaml`](dashboard/bevcc_dashboard.yaml). De oude kaart
-   gebruikt `input_…`-entiteiten die niet meer bestaan.
+   [`dashboard/bevcc_dashboard.yaml`](dashboard/bevcc_dashboard.yaml), of verwijder hem: de
+   kaart is optioneel. De oude kaart gebruikt `input_…`-entiteiten die niet meer bestaan.
 
 9. **Pas je eigen automatiseringen, scripts en kaarten aan** die BEVCC-entiteiten gebruiken,
    met de tabel hieronder. Zoek bijvoorbeeld in Instellingen → Automatiseringen op
@@ -419,20 +423,22 @@ of boost loopt), verwijder de integratie in HACS, zet het package van
 
 ## Instellingen
 
-Alle instellingen staan op de dashboardkaart, en op de pagina van het apparaat BEVCC
-(Instellingen → Apparaten en diensten → BEVCC) onder *Configuratie*. Ze blijven bewaard
-bij herstarts en updates.
+Alle instellingen staan op de pagina van het apparaat BEVCC (Instellingen → Apparaten en
+diensten → BEVCC) onder *Configuratie*, en op de dashboardkaart als je die gebruikt. Ze
+blijven bewaard bij herstarts en updates. Op de pagina van het apparaat zet Home Assistant
+ze op alfabetische volgorde; op de dashboardkaart en hieronder staan *Boost bij* en
+*Prijsgrenzen* bovenaan.
 
 | Instelling | Entiteit | Standaard | Betekenis |
 |---|---|---|---|
 | Actief | `switch.bevcc_actief` | aan | Uit: BEVCC zet EVCC terug en doet niets meer. |
+| Boost bij | `select.bevcc_boost_bij` | alleen aFRR | *alleen aFRR*: alleen tijdens een aFRR-importsessie. *aFRR + dynamisch*: ook tijdens dynamische (day-ahead) import. *aFRR + onbalans*: bij alle EMS-import, dus ook dynamisch. Zie [ontwerpkeuzes](#boost-bij-afrr-dynamisch-of-onbalans). |
 | Prijsgrenzen | `select.bevcc_prijsgrenzen` | vaste prijzen | *vaste prijzen* of *t.o.v. EPEX*. Zie [Prijsgrenzen](#prijsgrenzen-vast-of-tov-epex). |
 | Pauze boven | `number.bevcc_pauze_boven` | € 0,35 | All-in prijs waarboven het laden pauzeert (vaste prijzen). |
 | Pauze boven t.o.v. EPEX | `number.bevcc_pauze_boven_t_o_v_epex` | +20 % | Pauze boven de all-in EPEX-prijs plus dit percentage (t.o.v. EPEX). Nooit onder € 0,00. |
 | Boost bij goedkope import | `switch.bevcc_boost_bij_goedkope_import` | aan | Boost bij goedkope EMS-import aan of uit. |
 | Boost onder | `number.bevcc_boost_onder` | € 0,20 | All-in prijs waaronder een boost mag (vaste prijzen). Mag negatief zijn, tot − € 2,00: dan alleen als je betaald krijgt om af te nemen (zie [Negatieve prijzen](#negatieve-prijzen)). |
 | Boost onder t.o.v. EPEX | `number.bevcc_boost_onder_t_o_v_epex` | −20 % | Boost onder de all-in EPEX-prijs plus dit percentage (t.o.v. EPEX). |
-| Boost bij | `select.bevcc_boost_bij` | alleen aFRR | *alleen aFRR*: alleen tijdens een aFRR-importsessie. *aFRR + dynamisch*: ook tijdens dynamische (day-ahead) import. *aFRR + onbalans*: bij alle EMS-import, dus ook dynamisch. Zie [ontwerpkeuzes](#boost-bij-afrr-dynamisch-of-onbalans). |
 | Boost min. EMS-vermogen | `number.bevcc_boost_min_ems_vermogen` | 2 kW | Netafname (zonder de auto) die nodig is om een boost te starten. Een boost stopt als de netafname (met de auto) 1 kW onder deze waarde zakt. Een boost bij export start pas als het net (met de auto) minstens deze waarde terugkrijgt. |
 | Accu-ondergrens | `number.bevcc_accu_ondergrens` | 50 % | Geen boost onder deze laadtoestand; een lopende boost stopt 2 % eronder. |
 | Boost bij goedkope export | `switch.bevcc_boost_bij_goedkope_export` | uit | Boost bij export aan of uit. Zie [Boost bij export](#boost-bij-export). |
@@ -1002,6 +1008,10 @@ De tests draaien tegen synthetische testgegevens in [`tests/fixtures`](tests/fix
 echte Home Assistant via `pytest-homeassistant-custom-component` (Python 3.14). Zonder dat
 pakket worden alleen de integratietests overgeslagen. Bij elke push draaien GitHub Actions
 daarnaast *hassfest* (de controle van Home Assistant) en de controle van HACS.
+
+Het icoon staat in [`custom_components/bevcc/brand`](custom_components/bevcc/brand)
+(`icon.png` van 256 en `icon@2x.png` van 512 pixels; Home Assistant 2026.3 en nieuwer
+toont het). De bron is [`docs/icoon.svg`](docs/icoon.svg).
 
 Bijdragen zijn welkom via issues en pull requests. Plak daarbij nooit je wachtwoord, je
 cookie of ruwe API-antwoorden met accountgegevens.
