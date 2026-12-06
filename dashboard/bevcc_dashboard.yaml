@@ -95,7 +95,7 @@ cards:
       content: |
         {% set stroom = states('select.bevcc_evcc_max_laadstroom') %}
         {% set ingesteld = state_attr('sensor.bevcc_status', 'ingestelde_stroom') %}
-        <ha-alert alert-type="success">Boost: {{ 'goedkope teruglevering' if state_attr('sensor.bevcc_doel', 'reden') == 'export' else 'goedkope EMS-import' }}, laden op {% if ingesteld is number %}maximaal <b>{{ stroom }} A</b>{% else %}vol vermogen{% endif %}. Daarna terug naar <b>smart</b>.</ha-alert>
+        <ha-alert alert-type="success">Boost: {{ 'goedkope teruglevering' if state_attr('sensor.bevcc_doel', 'reden') == 'export' else 'goedkope EMS-import' }}, laden op {% if ingesteld is number %}maximaal <b>{{ stroom }} A</b>{% else %}vol vermogen{% endif %}. Daarna terug naar <b>{{ state_attr('sensor.bevcc_status', 'te_herstellen_modus') or 'smart' }}</b>.</ha-alert>
   - type: conditional
     conditions:
       - condition: state

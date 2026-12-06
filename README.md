@@ -71,7 +71,9 @@ De grenzen die op dit moment gelden staan in `sensor.bevcc_pauzegrens`,
 
 - Een prijspiek gaat altijd voor een boost.
 - Pauzeren gebeurt vanuit Smart en Snel, boosten alleen vanuit Smart. Staat EVCC op
-  *Uit*, dan blijft dat zo.
+  *Uit*, dan blijft dat zo. Na een pauze of boost zet BEVCC de modus terug die er stond.
+- Gebruik je EVCC ouder dan 0.316, dan heet Smart daar nog *PV*, en *Min+PV* is wat nu
+  Smart met de optie altijd laden (*always charge*) is. BEVCC behandelt allebei als Smart.
 - Kies je zelf een andere modus tijdens een pauze of boost, dan stapt BEVCC opzij
   (status *handmatig*) tot die pauze of boost voorbij is.
 - Zet je `switch.bevcc_actief` uit tijdens een pauze of boost, dan zet BEVCC EVCC meteen
@@ -253,7 +255,8 @@ dan vult de thuisaccu (of het net) het verschil aan.
   die door het Balans-EMS wordt aangestuurd (aFRR), en je gebruikersnaam en wachtwoord
   voor het [Balans-dashboard](https://dashboard.balansenergie.nl). Zonder thuisbatterij
   werkt de pauze ook, maar dan heeft boost geen zin.
-- **EVCC** met een laadpunt, gekoppeld aan Home Assistant via de HACS-integratie
+- **EVCC** met een laadpunt (0.316 of nieuwer aanbevolen; oudere versies met *PV* en
+  *Min+PV* werken ook), gekoppeld aan Home Assistant via de HACS-integratie
   [ha-evcc van marq24](https://github.com/marq24/ha-evcc). BEVCC gebruikt van het
   laadpunt `select.<prefix>_<laadpunt>_mode`, `binary_sensor.<prefix>_<laadpunt>_connected`,
   `binary_sensor.<prefix>_<laadpunt>_charging` en `sensor.<prefix>_<laadpunt>_charge_power`,
@@ -705,7 +708,8 @@ pauze blijft wel staan zolang de prijspiek duurt: een gepauzeerde auto laadt imm
 
 *Uit* betekent dat je niet wilt laden; dat negeert BEVCC niet. In *Snel* laadt de auto al
 op vol vermogen. Boosten heeft dus alleen zin vanuit Smart, en na de boost gaat EVCC
-altijd terug naar Smart.
+terug naar Smart. Bij EVCC ouder dan 0.316 boost BEVCC vanuit *PV* en *Min+PV*, en zet het
+daarna dezelfde modus terug.
 
 ### Ondergrens voor de thuisaccu
 

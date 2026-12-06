@@ -284,7 +284,7 @@ class Bevcc:
         modus_state = self.hass.states.get(self.modus_entiteit)
         gebeurtenis, van_onbeschikbaar = self._gebeurtenis(nu)
         snel = m.snel
-        bewaard = self.te_herstellen_modus if self.te_herstellen_modus in ("smart", snel) else "smart"
+        bewaard = self.te_herstellen_modus if m.herstelbaar(self.te_herstellen_modus) else m.slim
         modus_na_status = modus_state is not None and _ms(modus_state.last_changed) > self.status_sinds
         c = Context(doel, self.status, m.modus, snel, bewaard, modus_na_status, gebeurtenis, van_onbeschikbaar)
         stap = kies_sturing(c)
@@ -310,13 +310,13 @@ class Bevcc:
         elif stap == "D":
             terug = m.modus if self.status == RUST else bewaard
             if self.status == RUST:
-                self.te_herstellen_modus = m.modus or "smart"
+                self.te_herstellen_modus = m.modus or m.slim
             self._zet_status(PAUZE, nu)
             await self._zet_modus("off")
             await self._logboek(f"Gepauzeerd (prijspiek): {info}; daarna terug naar '{terug}'")
         elif stap == "E":
-            if self.status == RUST:
-                self.te_herstellen_modus = "smart"
+            # Vanuit Smart (of PV, Min+PV), of na een pauze: daarna terug naar die modus
+            self.te_herstellen_modus = m.modus if self.status == RUST and m.modus else bewaard
             self._zet_status(BOOST, nu)
             await self._zet_modus(snel)
             p = beeld.prijzen
@@ -324,7 +324,7 @@ class Bevcc:
                 waarom = f"goedkope teruglevering, exportprijs € {p.exportprijs}/kWh, {p.export_bron}"
             else:
                 waarom = f"goedkope EMS-import, boostprijs € {p.boostprijs}/kWh, {p.boost_bron}"
-            await self._logboek(f"Boost ({waarom}): {info}; daarna terug naar 'smart'")
+            await self._logboek(f"Boost ({waarom}): {info}; daarna terug naar '{self.te_herstellen_modus}'")
         elif stap == "F":
             oud, verwacht = self.status, c.verwacht
             self._zet_status(RUST, nu)
