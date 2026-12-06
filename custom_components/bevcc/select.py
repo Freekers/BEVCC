@@ -13,7 +13,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 
 from .controller import ONBESCHIKBAAR, Bevcc
 from .entity import BeeldEntiteit, BevccEntiteit, oude_waarde
-from .logica import BOOST_BIJ, LAADSTROOM, PRIJSGRENZEN, STROOM_REGELEN, STROOM_VOL, Instellingen
+from .logica import BOOST_BIJ, LAADSTROOM, OUDE_KEUZES, PRIJSGRENZEN, STROOM_REGELEN, STROOM_VOL, Instellingen
 
 STANDAARD = Instellingen()
 
@@ -57,6 +57,7 @@ class BevccKeuze(BevccEntiteit, SelectEntity, RestoreEntity):
             waarde = laatste.state
         elif (oud := oude_waarde(self.hass, self.k.oud)) is not None:
             waarde = self.k.omzetten(oud) if self.k.omzetten else oud
+        waarde = OUDE_KEUZES.get(waarde, waarde)  # keuze met een oude naam
         if waarde in self.k.opties:
             self._attr_current_option = waarde
         self.bevcc.instelling(self.k.sleutel, self._attr_current_option)

@@ -21,7 +21,9 @@ from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.bevcc.const import BALANS_URL, DOMAIN, INLOG_URL, TENERGY_URL
+from custom_components.bevcc.bronnen import NL
+from custom_components.bevcc.config_flow import evcc_laadpunten
+from custom_components.bevcc.const import BALANS_URL, DOMAIN, ENERGYCHARTS_URL, INLOG_URL, TENERGY_URL
 from custom_components.bevcc.logica import STROOM_REGELEN, STROOM_VAST
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
@@ -33,20 +35,31 @@ INLOGPAGINA = ('<form method="post"><input type="hidden" name="csrfmiddlewaretok
                '<input type="text" name="username"><input type="password" name="password"></form>')
 MODUS = "select.evcc_alfen_mode"
 STROOM = "select.evcc_alfen_max_current"
+KEUZE = {"evcc_modus": MODUS}  # het gevonden laadpunt in het formulier
 
 
 def ms(moment: datetime) -> int:
     return int(moment.timestamp() * 1000)
 
 
-def tenergy_pagina(tijdstip: datetime, afnemen: float, invoeden: float, epex: float | None = None) -> str:
-    """Een Tenergy-pagina met één minuut aan prijzen (en eventueel EPEX voor dat kwartier)."""
+def tenergy_pagina(tijdstip: datetime, afnemen: float, invoeden: float, epex: float | None = None,
+                   dag: tuple[float, float] | None = None) -> str:
+    """Een Tenergy-pagina met één minuut aan prijzen, eventueel EPEX voor dat kwartier, en
+    eventueel alle EPEX-kwartieren van die dag (dag = goedkoopste, duurste)."""
     t = ms(tijdstip.replace(second=0, microsecond=0))
     q = t - t % 900_000
     reeksen = [{"Id": "PRICES_TAKE", "Data": [{"Key": f"/Date({t})/", "Value": afnemen}]},
                {"Id": "PRICES_FEED", "Data": [{"Key": f"/Date({t})/", "Value": invoeden}]}]
+    kwartieren: dict[int, float] = {}
+    if dag is not None:
+        begin = ms(tijdstip.astimezone(NL).replace(hour=0, minute=0, second=0, microsecond=0))
+        kwartieren = {begin + i * 900_000: (dag[0] + dag[1]) / 2 for i in range(96)}
+        kwartieren[begin], kwartieren[begin + 95 * 900_000] = dag
     if epex is not None:
-        reeksen.append({"Id": "APX_PRICES", "Data": [{"Key": f"/Date({q})/", "Value": epex}]})
+        kwartieren[q] = epex
+    if kwartieren:
+        reeksen.append({"Id": "APX_PRICES",
+                        "Data": [{"Key": f"/Date({k})/", "Value": w} for k, w in sorted(kwartieren.items())]})
     return ("<html><script>data = " + json.dumps({"ChartSeries": reeksen})
             + "; serialChart.updateChart(data, 'x');</script></html>")
 
@@ -119,11 +132,14 @@ async def tik(hass: HomeAssistant, freezer, seconden: int = 11, keer: int = 1) -
         await hass.async_block_till_done(wait_background_tasks=True)
 
 
-async def opzetten(hass, aioclient_mock, pagina: str, balans=DEC, data=DATA) -> MockConfigEntry:
+async def opzetten(hass, aioclient_mock, pagina: str, balans=DEC, data=DATA,
+                   entry: MockConfigEntry | None = None) -> MockConfigEntry:
     aioclient_mock.get(BALANS_URL, json=balans)
     aioclient_mock.get(TENERGY_URL, text=pagina)
-    entry = MockConfigEntry(domain=DOMAIN, data=data, unique_id=DOMAIN, title="BEVCC")
-    entry.add_to_hass(hass)
+    aioclient_mock.get(ENERGYCHARTS_URL, status=503)  # tenzij de test zelf eerder een antwoord gaf
+    if entry is None:
+        entry = MockConfigEntry(domain=DOMAIN, data=data, unique_id=DOMAIN, title="BEVCC")
+        entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
     # De eerste beoordeling volgt een seconde na het opstarten
@@ -152,14 +168,34 @@ async def kies(hass: HomeAssistant, keuze: str, bron: str = SOURCE_USER, flow: d
     return formulier
 
 
+def voorstel(formulier: dict) -> dict:
+    return {str(k): (k.description or {}).get("suggested_value") for k in formulier["data_schema"].schema}
+
+
+def keuzes(formulier: dict) -> dict[str, str]:
+    """De laadpunten in de keuzelijst van het formulier: entiteit -> label."""
+    for sleutel, selector in formulier["data_schema"].schema.items():
+        if str(sleutel) == "evcc_modus":
+            return {o["value"]: o["label"] for o in selector.config["options"]}
+    return {}
+
+
+def handmatig(hass: HomeAssistant) -> None:
+    """Een EVCC-modus zonder opties: BEVCC herkent het laadpunt niet, je vult het zelf in."""
+    hass.states.async_set(MODUS, "smart")
+
+
 async def test_instellen_met_wachtwoord(hass: HomeAssistant, aioclient_mock) -> None:
     evcc(hass)
     balans_inlog(aioclient_mock)
     aioclient_mock.get(BALANS_URL, json=DEC)
     aioclient_mock.get(TENERGY_URL, text=tenergy_pagina(datetime.now(timezone.utc), 100.0, 90.0))
     formulier = await kies(hass, "inloggen")
+    # Het enige laadpunt staat al gekozen; prefix en laadpunt hoef je niet in te vullen
+    assert voorstel(formulier) == {"username": None, "password": None, "evcc_modus": MODUS}
+    assert keuzes(formulier) == {MODUS: f"evcc alfen mode ({MODUS})"}
     result = await hass.config_entries.flow.async_configure(
-        formulier["flow_id"], {**DATA_INLOG, "username": " klant@example.org ", "evcc_laadpunt": "alfen "})
+        formulier["flow_id"], {**INLOG, "username": " klant@example.org ", **KEUZE})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == DATA_INLOG  # het wachtwoord blijft zoals het is, ook met spaties
     # Inloggen zoals een browser: CSRF-token uit het formulier en de cookie, met Referer en Origin.
@@ -174,8 +210,10 @@ async def test_instellen_met_wachtwoord(hass: HomeAssistant, aioclient_mock) -> 
 
 async def test_instellen_met_cookie(hass: HomeAssistant, aioclient_mock) -> None:
     evcc(hass)
+    handmatig(hass)
     aioclient_mock.get(BALANS_URL, json=DEC)
     formulier = await kies(hass, "cookie")
+    assert voorstel(formulier) == {"cookie": None, "evcc_prefix": None, "evcc_laadpunt": None}
     result = await hass.config_entries.flow.async_configure(
         formulier["flow_id"], {"cookie": " sessionid=geheim ", "evcc_prefix": "evcc", "evcc_laadpunt": "alfen "})
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -193,6 +231,7 @@ async def test_instellen_met_cookie(hass: HomeAssistant, aioclient_mock) -> None
 ])
 async def test_instellen_fouten(hass: HomeAssistant, aioclient_mock, keuze, invoer, inloggen, antwoord, fout) -> None:
     evcc(hass)
+    handmatig(hass)
     if inloggen is not None:
         balans_inlog(aioclient_mock, goed=inloggen)
     aioclient_mock.get(BALANS_URL, **antwoord)
@@ -200,6 +239,55 @@ async def test_instellen_fouten(hass: HomeAssistant, aioclient_mock, keuze, invo
     result = await hass.config_entries.flow.async_configure(formulier["flow_id"], invoer)
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == fout
+
+
+async def test_evcc_laadpunten_vinden(hass: HomeAssistant, aioclient_mock) -> None:
+    """BEVCC zoekt de EVCC-laadpunten zelf: selects op _mode met de EVCC-modi, met een
+    site-entiteit van hetzelfde prefix. Prefix en laadpunt mogen liggende streepjes hebben."""
+    evcc(hass)
+    s = hass.states.async_set
+    s("select.evcc_mijn_wallbox_mode", "pv", {"options": ["off", "pv", "minpv", "now"], "friendly_name": "Wallbox"})
+    s("select.evcc_battery_mode", "normal", {"options": ["normal", "holdcharge"]})  # site, geen laadpunt
+    s("select.thuis_evcc_garage_mode", "off", {"options": ["off", "smart", "now"]})
+    s("sensor.thuis_evcc_pv_power", "0")
+    s("select.woonkamer_tv_mode", "off", {"options": ["off", "now"]})  # geen EVCC-site erbij
+    register = er.async_get(hass)
+    # Niet (meer) geladen, wel in het register; een uitgeschakelde telt niet mee
+    register.async_get_or_create("select", "evcc_intg", "carport", suggested_object_id="evcc_carport_mode",
+                                 capabilities={"options": ["off", "smart", "now"]})
+    register.async_get_or_create("select", "evcc_intg", "schuur", suggested_object_id="evcc_schuur_mode",
+                                 capabilities={"options": ["off", "smart", "now"]},
+                                 disabled_by=er.RegistryEntryDisabler.USER)
+    assert evcc_laadpunten(hass) == {
+        "select.evcc_alfen_mode": ("evcc", "alfen"),
+        "select.evcc_carport_mode": ("evcc", "carport"),
+        "select.evcc_mijn_wallbox_mode": ("evcc", "mijn_wallbox"),
+        "select.thuis_evcc_garage_mode": ("thuis_evcc", "garage"),
+    }
+
+    aioclient_mock.get(BALANS_URL, json=DEC)
+    formulier = await kies(hass, "cookie")
+    assert voorstel(formulier)["evcc_modus"] is None  # meer laadpunten: zelf kiezen
+    assert keuzes(formulier)["select.evcc_mijn_wallbox_mode"] == "Wallbox (select.evcc_mijn_wallbox_mode)"
+    assert keuzes(formulier)["select.evcc_carport_mode"] == "carport (select.evcc_carport_mode)"
+    result = await hass.config_entries.flow.async_configure(
+        formulier["flow_id"], {"cookie": "sessionid=geheim", "evcc_modus": "select.evcc_carport_mode"})
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"evcc_modus": "modus_onbereikbaar"}
+    result = await hass.config_entries.flow.async_configure(
+        formulier["flow_id"], {"cookie": "sessionid=geheim", "evcc_modus": "select.thuis_evcc_garage_mode"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {"cookie": "sessionid=geheim", "evcc_prefix": "thuis_evcc", "evcc_laadpunt": "garage"}
+
+
+async def test_opnieuw_configureren_houdt_eigen_laadpunt(hass: HomeAssistant) -> None:
+    # Ook een laadpunt dat BEVCC zelf niet vindt, blijft te kiezen en staat voorgesteld
+    evcc(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data={**DATA, "evcc_laadpunt": "oud"}, unique_id=DOMAIN, title="BEVCC")
+    entry.add_to_hass(hass)
+    formulier = await kies(hass, "cookie", flow=await entry.start_reconfigure_flow(hass))
+    assert set(keuzes(formulier)) == {MODUS, "select.evcc_oud_mode"}
+    assert voorstel(formulier)["evcc_modus"] == "select.evcc_oud_mode"
 
 
 async def test_oud_package_draait_nog(hass: HomeAssistant) -> None:
@@ -233,8 +321,9 @@ async def test_overstap_houdt_entiteit_ids(hass: HomeAssistant, aioclient_mock, 
     aioclient_mock.get(BALANS_URL, json=DEC)
     aioclient_mock.get(TENERGY_URL, text=tenergy_pagina(datetime.now(timezone.utc), 100.0, 90.0))
     formulier = await kies(hass, "cookie")
-    result = await hass.config_entries.flow.async_configure(formulier["flow_id"], DATA)
+    result = await hass.config_entries.flow.async_configure(formulier["flow_id"], {"cookie": DATA["cookie"], **KEUZE})
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == DATA
     await hass.async_block_till_done(wait_background_tasks=True)
 
     for entity_id in ("sensor.bevcc_afnameprijs", "select.bevcc_evcc_modus"):
@@ -274,8 +363,7 @@ async def test_opnieuw_inloggen_met_wachtwoord(hass: HomeAssistant, aioclient_mo
     flow = await entry.start_reauth_flow(hass)
     # Met een wachtwoord direct naar het formulier, met de gebruikersnaam al ingevuld
     assert flow["type"] is FlowResultType.FORM and flow["step_id"] == "inloggen"
-    voorstel = {str(k): (k.description or {}).get("suggested_value") for k in flow["data_schema"].schema}
-    assert voorstel == {"username": "klant@example.org", "password": None}
+    assert voorstel(flow) == {"username": "klant@example.org", "password": None}
     aioclient_mock.clear_requests()
     balans_inlog(aioclient_mock)
     aioclient_mock.get(BALANS_URL, json=DEC)
@@ -291,7 +379,8 @@ async def test_opnieuw_configureren_naar_wachtwoord(hass: HomeAssistant, aioclie
     balans_inlog(aioclient_mock)
     flow = await entry.start_reconfigure_flow(hass)
     formulier = await kies(hass, "inloggen", flow=flow)
-    result = await hass.config_entries.flow.async_configure(formulier["flow_id"], DATA_INLOG)
+    assert voorstel(formulier)["evcc_modus"] == MODUS
+    result = await hass.config_entries.flow.async_configure(formulier["flow_id"], {**INLOG, **KEUZE})
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "reconfigure_successful"
     assert entry.data == DATA_INLOG
 
@@ -331,11 +420,14 @@ async def test_fout_wachtwoord_vraagt_opnieuw_inloggen(hass: HomeAssistant, aioc
 async def test_entiteiten_en_prijzen(hass: HomeAssistant, aioclient_mock, freezer) -> None:
     freezer.move_to("2026-10-17 12:18:00+00:00")
     evcc(hass, laadt="off")
-    pagina = tenergy_pagina(datetime(2026, 10, 17, 12, 16, tzinfo=timezone.utc), 214.9, 33.7, epex=100.0)
+    pagina = tenergy_pagina(datetime(2026, 10, 17, 12, 16, tzinfo=timezone.utc), 214.9, 33.7, epex=100.0,
+                            dag=(100.0, 500.0))
     await opzetten(hass, aioclient_mock, pagina)
     assert hass.states.get("sensor.bevcc_afnameprijs").state == "0.39088"
     assert hass.states.get("sensor.bevcc_afnameprijs").attributes["kaal"] == 0.2149
     assert hass.states.get("sensor.bevcc_epex_prijs").state == "0.25185"
+    epex = hass.states.get("sensor.bevcc_epex_prijs").attributes
+    assert (epex["laagste_vandaag"], epex["hoogste_vandaag"]) == (0.25185, 0.73585)
     assert hass.states.get("sensor.bevcc_tennet_onbalans").attributes["bron"] == "grafiek"
     assert hass.states.get("sensor.bevcc_pauzegrens").state == "0.35"
     assert hass.states.get("sensor.bevcc_status").state == "rust"
@@ -345,12 +437,97 @@ async def test_entiteiten_en_prijzen(hass: HomeAssistant, aioclient_mock, freeze
     assert hass.states.get("select.bevcc_evcc_modus").state == "smart"
     assert hass.states.get("switch.bevcc_actief").state == "on"
     assert hass.states.get("number.bevcc_pauze_boven").state == "0.35"
-    # Prijsgrenzen t.o.v. EPEX: +20 % boven 0,25185
+    # Prijsgrenzen t.o.v. de EPEX-dag: pauze boven 80 % van 0,25185 (goedkoopste) tot 0,73585 (duurste)
     await hass.services.async_call("select", "select_option", {"entity_id": "select.bevcc_prijsgrenzen",
-                                                                "option": "t.o.v. EPEX"}, blocking=True)
+                                                                "option": "t.o.v. EPEX-dag"}, blocking=True)
     await tik(hass, freezer)
-    assert hass.states.get("sensor.bevcc_pauzegrens").state == "0.30222"
-    assert hass.states.get("sensor.bevcc_pauzegrens").attributes["bron"] == "EPEX"
+    assert hass.states.get("sensor.bevcc_pauzegrens").state == "0.63905"
+    assert hass.states.get("sensor.bevcc_boostgrens").state == "0.30025"
+    assert hass.states.get("sensor.bevcc_pauzegrens").attributes["bron"] == "EPEX-dag"
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.bevcc_pauze_boven_epex_dag",
+                                                            "value": 50}, blocking=True)
+    await tik(hass, freezer)
+    assert hass.states.get("sensor.bevcc_pauzegrens").state == "0.49385"
+
+
+def energycharts_dag(datum: datetime, laagste: float, hoogste: float) -> dict:
+    """Een synthetisch antwoord van energy-charts: alle kwartieren van de dag (Nederlandse tijd)."""
+    begin = int(datum.astimezone(NL).replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+    prijzen = [(laagste + hoogste) / 2] * 96
+    prijzen[0], prijzen[-1] = laagste, hoogste
+    return {"unit": "EUR / MWh", "unix_seconds": [begin + i * 900 for i in range(96)], "price": prijzen}
+
+
+def energycharts_aanroepen(aioclient_mock) -> list:
+    return [c for c in aioclient_mock.mock_calls if str(c[1]).startswith(ENERGYCHARTS_URL)]
+
+
+async def test_epex_dag_van_energy_charts(hass: HomeAssistant, aioclient_mock, freezer) -> None:
+    """'s Ochtends heeft Tenergy de dag nog niet compleet: BEVCC haalt hem één keer op."""
+    nu = datetime(2026, 10, 17, 6, 18, tzinfo=timezone.utc)  # 08:18 Nederlandse tijd
+    freezer.move_to(nu)
+    evcc(hass, laadt="off")
+    aioclient_mock.get(ENERGYCHARTS_URL, json=energycharts_dag(nu, 100.0, 500.0))
+    # Tenergy: alleen het lopende kwartier
+    entry = await opzetten(hass, aioclient_mock, tenergy_pagina(nu - timedelta(minutes=2), 214.9, 33.7, epex=300.0))
+    await tik(hass, freezer, keer=3)
+    assert energycharts_aanroepen(aioclient_mock) == []  # vaste prijzen: niet nodig
+    await hass.services.async_call("select", "select_option", {"entity_id": "select.bevcc_prijsgrenzen",
+                                                                "option": "t.o.v. EPEX-dag"}, blocking=True)
+    await tik(hass, freezer, keer=3)
+    (aanroep,) = energycharts_aanroepen(aioclient_mock)
+    assert dict(aanroep[1].query) == {"bzn": "NL", "start": "2026-10-17", "end": "2026-10-17"}
+    assert hass.states.get("sensor.bevcc_pauzegrens").state == "0.63905"
+    assert hass.states.get("sensor.bevcc_pauzegrens").attributes["bron"] == "EPEX-dag"
+    assert hass.states.get("sensor.bevcc_epex_prijs").state == "0.49385"  # het lopende kwartier blijft van Tenergy
+    # De dag is compleet: niet nog eens
+    await tik(hass, freezer, 60, keer=20)
+    assert len(energycharts_aanroepen(aioclient_mock)) == 1
+    assert entry.runtime_data.epex_dag.fout is None
+
+
+async def test_epex_dag_energy_charts_onbereikbaar(hass: HomeAssistant, aioclient_mock, freezer) -> None:
+    nu = datetime(2026, 10, 17, 6, 18, tzinfo=timezone.utc)
+    freezer.move_to(nu)
+    evcc(hass, laadt="off")
+    entry = await opzetten(hass, aioclient_mock, tenergy_pagina(nu - timedelta(minutes=2), 214.9, 33.7, epex=300.0))
+    await hass.services.async_call("select", "select_option", {"entity_id": "select.bevcc_prijsgrenzen",
+                                                                "option": "t.o.v. EPEX-dag"}, blocking=True)
+    await tik(hass, freezer, keer=3)
+    assert hass.states.get("sensor.bevcc_pauzegrens").attributes["bron"] == "vast (EPEX onbekend)"
+    assert "503" in entry.runtime_data.epex_dag.fout
+    assert len(energycharts_aanroepen(aioclient_mock)) == 1
+    # Na een kwartier opnieuw, niet eerder
+    await tik(hass, freezer, 60, keer=13)
+    assert len(energycharts_aanroepen(aioclient_mock)) == 1
+    await tik(hass, freezer, 60, keer=3)
+    assert len(energycharts_aanroepen(aioclient_mock)) == 2
+
+
+async def test_overstap_van_2_1(hass: HomeAssistant, aioclient_mock, freezer) -> None:
+    """Keuzes met een oude naam blijven gekozen; de percentages t.o.v. het huidige
+    EPEX-kwartier (2.0-2.1) verdwijnen uit het register."""
+    freezer.move_to("2026-10-17 12:18:00+00:00")
+    mock_restore_cache(hass, [State("select.bevcc_boost_bij", "aFRR + onbalans"),
+                              State("select.bevcc_prijsgrenzen", "t.o.v. EPEX")])
+    entry = MockConfigEntry(domain=DOMAIN, data=DATA, unique_id=DOMAIN, title="BEVCC")
+    entry.add_to_hass(hass)
+    register = er.async_get(hass)
+    oud = [register.async_get_or_create("number", DOMAIN, f"{entry.entry_id}_{sleutel}", config_entry=entry,
+                                        suggested_object_id=f"bevcc_{naam}").entity_id
+           for sleutel, naam in (("pauze_procent", "pauze_boven_t_o_v_epex"),
+                                 ("boost_procent", "boost_onder_t_o_v_epex"),
+                                 ("export_procent", "boost_bij_export_onder_t_o_v_epex"))]
+    evcc(hass, laadt="off")
+    pagina = tenergy_pagina(datetime(2026, 10, 17, 12, 16, tzinfo=timezone.utc), 214.9, 33.7, dag=(100.0, 500.0))
+    await opzetten(hass, aioclient_mock, pagina, entry=entry)
+    assert hass.states.get("select.bevcc_boost_bij").state == "aFRR + dynamisch + onbalans"
+    assert hass.states.get("select.bevcc_prijsgrenzen").state == "t.o.v. EPEX-dag"
+    assert all(register.async_get(e) is None and hass.states.get(e) is None for e in oud)
+    assert hass.states.get("number.bevcc_pauze_boven_epex_dag").state == "80.0"
+    assert hass.states.get("number.bevcc_boost_onder_epex_dag").state == "10.0"
+    assert hass.states.get("number.bevcc_boost_bij_export_onder_epex_dag").state == "20.0"
+    assert hass.states.get("sensor.bevcc_pauzegrens").state == "0.63905"
 
 
 # --- Sturing -------------------------------------------------------------------------------
@@ -492,6 +669,62 @@ async def test_dashboard_gebruikt_bestaande_entiteiten(hass: HomeAssistant, aioc
     assert verwezen
     ontbreekt = {e for e in verwezen if hass.states.get(e) is None}
     assert not ontbreekt, ontbreekt
+
+
+async def test_ruimte_verandert_entiteit_ids_niet(hass: HomeAssistant, aioclient_mock, freezer) -> None:
+    """Ook met het apparaat in een ruimte blijven de ID's bevcc_..., anders vindt het
+    dashboard ze niet: bij nieuwe entiteiten, bij bestaande (van 2.1) en na 'entiteit-ID's
+    opnieuw genereren' in Home Assistant."""
+    from homeassistant.helpers import area_registry as ar, device_registry as dr
+
+    freezer.move_to("2026-10-17 12:18:00+00:00")
+    evcc(hass)
+    entry = MockConfigEntry(domain=DOMAIN, data=DATA, unique_id=DOMAIN, title="BEVCC")
+    entry.add_to_hass(hass)
+    apparaten, register = dr.async_get(hass), er.async_get(hass)
+    apparaat = apparaten.async_get_or_create(config_entry_id=entry.entry_id, identifiers={(DOMAIN, entry.entry_id)},
+                                             name="BEVCC")
+    # Zoals 2.1 hem aanmaakte: zonder voorgestelde ID
+    oud = register.async_get_or_create("sensor", DOMAIN, f"{entry.entry_id}_status", config_entry=entry,
+                                       device_id=apparaat.id, has_entity_name=True, object_id_base="Status")
+    assert oud.entity_id == "sensor.bevcc_status"
+    garage = ar.async_get(hass).async_create("Garage")
+    apparaten.async_update_device(apparaat.id, area_id=garage.id)
+    assert register.async_regenerate_entity_id(oud) == "sensor.garage_bevcc_status"  # zo ging het mis
+
+    await opzetten(hass, aioclient_mock, tenergy_pagina(datetime(2026, 10, 17, 12, 16, tzinfo=timezone.utc), 100, 50),
+                   entry=entry)
+    entiteiten = er.async_entries_for_config_entry(register, entry.entry_id)
+    assert len(entiteiten) > 30
+    for e in entiteiten:
+        assert e.entity_id.split(".")[1].startswith("bevcc_"), e.entity_id
+        assert register.async_regenerate_entity_id(e) == e.entity_id
+    assert hass.states.get("sensor.bevcc_status") is not None
+    assert hass.states.get("number.bevcc_pauze_boven_epex_dag") is not None
+
+
+@pytest.mark.parametrize("dag, verwacht, niet", [
+    ((100.0, 500.0), "Grenzen: **EPEX-dag** (EPEX vandaag € 0,25 tot € 0,74 all-in)", "ha-alert"),
+    (None, "Niet alle EPEX-prijzen van vandaag zijn bekend", "EPEX vandaag"),
+])
+async def test_dashboard_kop_met_epex_dag(hass: HomeAssistant, aioclient_mock, freezer, dag, verwacht, niet) -> None:
+    """De kop van de dashboardkaart (een template) rendert in Home Assistant."""
+    import yaml
+
+    from homeassistant.helpers.template import Template
+
+    freezer.move_to("2026-10-17 12:18:00+00:00")
+    evcc(hass)
+    await opzetten(hass, aioclient_mock,
+                   tenergy_pagina(datetime(2026, 10, 17, 12, 16, tzinfo=timezone.utc), 214.9, 33.7, dag=dag))
+    await hass.services.async_call("select", "select_option", {"entity_id": "select.bevcc_prijsgrenzen",
+                                                                "option": "t.o.v. EPEX-dag"}, blocking=True)
+    await tik(hass, freezer)
+    kaart = yaml.safe_load((Path(__file__).resolve().parents[2] / "dashboard" / "bevcc_dashboard.yaml")
+                           .read_text(encoding="utf-8"))
+    kop = Template(kaart["cards"][0]["content"], hass).async_render(parse_result=False)
+    assert verwacht in kop
+    assert niet not in kop
 
 
 async def test_icoon_via_brands(hass: HomeAssistant, hass_client) -> None:

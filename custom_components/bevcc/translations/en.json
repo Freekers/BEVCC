@@ -32,12 +32,14 @@
           "username": "Username",
           "password": "Password",
           "evcc_prefix": "EVCC prefix",
-          "evcc_laadpunt": "EVCC loadpoint"
+          "evcc_laadpunt": "EVCC loadpoint",
+          "evcc_modus": "EVCC loadpoint"
         },
         "data_description": {
           "username": "Your username for the Balans dashboard.",
-          "evcc_prefix": "The first part of the EVCC entities, like 'evcc' in sensor.evcc_grid_power.",
-          "evcc_laadpunt": "The middle part of select.PREFIX_LOADPOINT_mode, like 'alfen' in select.evcc_alfen_mode."
+          "evcc_prefix": "The first part of the EVCC entities, like 'evcc' in sensor.evcc_grid_power. BEVCC found no EVCC loadpoint in Home Assistant, so enter the prefix and loadpoint yourself.",
+          "evcc_laadpunt": "The middle part of select.PREFIX_LOADPOINT_mode, like 'alfen' in select.evcc_alfen_mode.",
+          "evcc_modus": "The loadpoint BEVCC controls. BEVCC found these loadpoints in the EVCC integration (ha-evcc)."
         }
       },
       "cookie": {
@@ -46,12 +48,14 @@
         "data": {
           "cookie": "Balans cookie",
           "evcc_prefix": "EVCC prefix",
-          "evcc_laadpunt": "EVCC loadpoint"
+          "evcc_laadpunt": "EVCC loadpoint",
+          "evcc_modus": "EVCC loadpoint"
         },
         "data_description": {
           "cookie": "The whole Cookie header. Do not share it: anyone who has it can access your Balans account.",
-          "evcc_prefix": "The first part of the EVCC entities, like 'evcc' in sensor.evcc_grid_power.",
-          "evcc_laadpunt": "The middle part of select.PREFIX_LOADPOINT_mode, like 'alfen' in select.evcc_alfen_mode."
+          "evcc_prefix": "The first part of the EVCC entities, like 'evcc' in sensor.evcc_grid_power. BEVCC found no EVCC loadpoint in Home Assistant, so enter the prefix and loadpoint yourself.",
+          "evcc_laadpunt": "The middle part of select.PREFIX_LOADPOINT_mode, like 'alfen' in select.evcc_alfen_mode.",
+          "evcc_modus": "The loadpoint BEVCC controls. BEVCC found these loadpoints in the EVCC integration (ha-evcc)."
         }
       }
     },
@@ -60,7 +64,8 @@
       "geen_gegevens": "Logging in worked, but the Balans API returned no price data. Does the dashboard work for you?",
       "cookie_ongeldig": "Balans returns no data with this cookie (login page). Log in again and copy the full Cookie header.",
       "geen_verbinding": "Balans Energie cannot be reached. Try again later.",
-      "laadpunt_onbekend": "select.PREFIX_LOADPOINT_mode does not exist. Check prefix and loadpoint (and whether the EVCC integration works)."
+      "laadpunt_onbekend": "select.PREFIX_LOADPOINT_mode does not exist. Check prefix and loadpoint (and whether the EVCC integration works).",
+      "modus_onbereikbaar": "This EVCC mode has no state right now. Is the entity enabled and does the EVCC integration work?"
     },
     "abort": {
       "already_configured": "BEVCC is already set up.",

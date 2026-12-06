@@ -46,7 +46,7 @@ Zolang de cookie niet werkt:
 - ziet BEVCC geen aFRR-importsessies of dynamische import, en rekent het met de
   onbalansprijs *Afnemen* (tijdens een sessie te hoog, dus BEVCC pauzeert eerder en boost
   minder);
-- boost BEVCC bij import alleen nog als **Boost bij** op *aFRR + onbalans* staat;
+- boost BEVCC bij import alleen nog als **Boost bij** op *aFRR + dynamisch + onbalans* staat;
 - blijft de pauze bij prijspieken gewoon werken op de live TenneT-prijs.
 
 ## Hoe vaak vraagt BEVCC gegevens op?

@@ -23,9 +23,9 @@ from homeassistant.helpers.storage import Store
 
 from .bronnen import BalansKwartier, TenergyPrijzen, balans_kwartier, nu_ms
 from .const import CONF_LAADPUNT, CONF_PREFIX, DOMAIN, LOGGER, NAAM, TIK
-from .coordinator import BalansCoordinator, TenergyCoordinator
+from .coordinator import BalansCoordinator, EpexDag, TenergyCoordinator
 from .logica import (
-    BOOST, HANDMATIG, MINUUT, PAUZE, RUST, SECONDE, STROOM_REGELEN, STROOM_VOL, Context, Instellingen,
+    BOOST, GRENZEN_EPEX, HANDMATIG, MINUUT, PAUZE, RUST, SECONDE, STROOM_REGELEN, STROOM_VOL, Context, Instellingen,
     Metingen, Prijzen, Stroomdoel, Toestand, Voorwaarden, bereken_prijzen, kies_regeling, kies_sturing,
     laadstroom_doel,
 )
@@ -78,6 +78,7 @@ class Bevcc:
                  tenergy: TenergyCoordinator) -> None:
         self.hass, self.entry = hass, entry
         self.balans, self.tenergy = balans, tenergy
+        self.epex_dag = EpexDag(hass, entry, self.plan_tik)
         self.prefix: str = entry.data[CONF_PREFIX]
         self.laadpunt: str = entry.data[CONF_LAADPUNT]
         self.inst = Instellingen()
@@ -240,6 +241,8 @@ class Bevcc:
         if self.balans.last_update_success and self.balans.data is not None:
             balans = balans_kwartier(self.balans.data, nu)
         tenergy = self.tenergy.data
+        if self.inst.prijsgrenzen == GRENZEN_EPEX:
+            tenergy = self.epex_dag.aanvullen(tenergy, nu)
         prijzen = bereken_prijzen(balans, tenergy, self.inst, nu)
         toestand = self.voorwaarden.bijwerken(prijzen, balans, m, self.inst, self.status, self._regelen(m), nu)
         stroomdoel = laadstroom_doel(self.inst, m, self.status, toestand, self.te_herstellen_stroom)

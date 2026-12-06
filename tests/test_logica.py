@@ -22,9 +22,19 @@ def a(kaal_mwh: float) -> float:
     return round(kaal_mwh / 1000 * 1.21 + VAST, 5)
 
 
-def tenergy(afnemen=214.9, invoeden=33.7, leeftijd_min=2, epex=None):
-    return TenergyPrijzen(afnemen, invoeden, NU - leeftijd_min * MINUUT, "grafiek",
-                          {NU - NU % 900_000: epex} if epex is not None else {})
+DAG = 1_792_188_000_000  # 2026-10-17 00:00 Nederlandse tijd (22:00 UTC de dag ervoor)
+
+
+def tenergy(afnemen=214.9, invoeden=33.7, leeftijd_min=2, epex=None, dag=None):
+    """dag = (laagste, hoogste): alle 96 EPEX-kwartieren van vandaag, ertussenin het gemiddelde."""
+    kwartieren: dict[int, float] = {}
+    if dag is not None:
+        laag, hoog = dag
+        kwartieren = {DAG + i * 900_000: (laag + hoog) / 2 for i in range(96)}
+        kwartieren[DAG], kwartieren[DAG + 95 * 900_000] = laag, hoog
+    if epex is not None:
+        kwartieren[NU - NU % 900_000] = epex
+    return TenergyPrijzen(afnemen, invoeden, NU - leeftijd_min * MINUUT, "grafiek", kwartieren)
 
 
 # --- Prijzen --------------------------------------------------------------------
@@ -130,25 +140,44 @@ def test_grenzen_vast():
     assert (p.pauzegrens, p.boostgrens, p.exportgrens, p.grens_bron) == (0.4, -0.05, 0.3, "vast")
 
 
-def test_grenzen_epex():
-    # EPEX 100 EUR/MWh = 0,25185 all-in; +20 % / -20 % / -10 %
-    p = prijzen(t=tenergy(epex=100.0), prijsgrenzen=GRENZEN_EPEX)
-    assert p.epex == 0.25185
-    assert (p.pauzegrens, p.boostgrens, p.exportgrens, p.grens_bron) == (0.30222, 0.20148, 0.22667, "EPEX")
+def test_grenzen_epex_dag():
+    # Goedkoopste kwartier 100 EUR/MWh = 0,25185 all-in, duurste 500 = 0,73585: verschil 0,484.
+    # Boost onder 10 %, export onder 20 %, pauze boven 80 % van dat verschil.
+    p = prijzen(t=tenergy(epex=300.0, dag=(100.0, 500.0)), prijsgrenzen=GRENZEN_EPEX)
+    assert (p.epex_laagste, p.epex_hoogste) == (0.25185, 0.73585)
+    assert (p.boostgrens, p.exportgrens, p.pauzegrens, p.grens_bron) == (0.30025, 0.34865, 0.63905, "EPEX-dag")
 
 
-def test_grenzen_epex_negatief_blijft_boven_en_onder():
-    # EPEX -300 EUR/MWh = -0,23215 all-in: 'boven' blijft boven, 'onder' blijft onder
-    p = prijzen(t=tenergy(epex=-300.0), prijsgrenzen=GRENZEN_EPEX)
-    assert p.pauzegrens > p.epex > p.boostgrens
-    assert p.exportgrens < p.epex
-    # Een pauze nooit bij een negatieve all-in prijs: de pauzegrens zakt niet onder nul
-    assert p.pauzegrens == 0.0
+def test_grenzen_epex_dag_hangen_niet_af_van_het_kwartier():
+    # 3 december 2026: EPEX 205,6-929,6 EUR/MWh. Om 18:00 (929,6) mocht een boost t.o.v. het
+    # huidige kwartier (-20 %) nog tot ongeveer 1,00 EUR/kWh; t.o.v. de dag blijft hij bij
+    # de goedkoopste kwartieren, en de pauze bij de duurste.
+    for nu_prijs in (205.6, 500.0, 929.6):
+        p = prijzen(t=tenergy(epex=nu_prijs, dag=(205.6, 929.6)), prijsgrenzen=GRENZEN_EPEX)
+        assert p.boostgrens == pytest.approx(0.46722, abs=1e-5)
+        assert p.pauzegrens == pytest.approx(1.08046, abs=1e-5)
+
+
+def test_grenzen_epex_dag_negatief():
+    # Goedkoopste kwartier -300 EUR/MWh = -0,23215 all-in, duurste 100 = 0,25185
+    p = prijzen(t=tenergy(dag=(-300.0, 100.0)), prijsgrenzen=GRENZEN_EPEX)
+    assert (p.boostgrens, p.exportgrens, p.pauzegrens) == (-0.18375, -0.13535, 0.15505)
+    # Een hele dag onder nul all-in: nooit pauzeren terwijl je betaald krijgt om af te nemen
+    p = prijzen(t=tenergy(dag=(-500.0, -200.0)), prijsgrenzen=GRENZEN_EPEX)
+    assert p.pauzegrens == 0.0 and p.boostgrens < 0
+
+
+def test_grenzen_epex_dag_pauze_nooit_onder_boost():
+    p = prijzen(t=tenergy(dag=(100.0, 500.0)), prijsgrenzen=GRENZEN_EPEX, pauze_dag=5.0, boost_dag=30.0)
+    assert p.pauzegrens == p.boostgrens == 0.39705
 
 
 def test_grenzen_epex_onbekend_valt_terug_op_vast():
     p = prijzen(prijsgrenzen=GRENZEN_EPEX, pauze_boven=0.4)
     assert (p.pauzegrens, p.grens_bron) == (0.4, "vast (EPEX onbekend)")
+    # Alleen het huidige kwartier is niet genoeg: de hele dag is nodig
+    p = prijzen(t=tenergy(epex=100.0), prijsgrenzen=GRENZEN_EPEX, pauze_boven=0.4)
+    assert (p.pauzegrens, p.grens_bron, p.epex) == (0.4, "vast (EPEX onbekend)", 0.25185)
 
 
 # --- Voorwaarden -------------------------------------------------------------------

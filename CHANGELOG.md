@@ -5,6 +5,55 @@ Alle noemenswaardige wijzigingen in BEVCC. Versies volgen
 (2.0.0) betekent dat je iets moet aanpassen (bijvoorbeeld je installatie of je
 dashboard); dat staat dan bij die versie.
 
+## [2.2.0] - 2026-12-06
+
+### Toegevoegd
+
+- **Laadpunt kiezen bij het instellen.** BEVCC zoekt de EVCC-laadpunten zelf op in Home
+  Assistant en toont ze in een keuzelijst; met één laadpunt staat dat al gekozen. Het
+  EVCC-prefix en het laadpunt zelf invullen hoeft alleen nog als BEVCC geen laadpunt vindt.
+  Dat geldt ook voor *Opnieuw configureren*.
+
+### Gewijzigd
+
+- **Prijsgrenzen t.o.v. de EPEX-dag** in plaats van t.o.v. het lopende EPEX-kwartier. Een
+  grens is nu een plek tussen de goedkoopste (0 %) en de duurste (100 %) EPEX-kwartierprijs
+  van vandaag: *Boost onder (EPEX-dag)* (standaard 10 %), *Boost bij export onder
+  (EPEX-dag)* (standaard 20 %) en *Pauze boven (EPEX-dag)* (standaard 80 %). Een grens
+  t.o.v. het lopende kwartier bewoog met de prijs mee: op een dure dag als 3 december 2026
+  mocht een boost om 18:00 nog tot ongeveer € 1,00/kWh, terwijl de nacht € 0,40 kostte. Zie
+  [Prijsgrenzen](README.md#prijsgrenzen-vast-of-tov-de-epex-dag).
+  - De keuze heet nu *t.o.v. EPEX-dag*; wie *t.o.v. EPEX* had gekozen, houdt die keuze.
+  - De drie oude percentages (`number.bevcc_pauze_boven_t_o_v_epex`,
+    `number.bevcc_boost_onder_t_o_v_epex` en `number.bevcc_boost_bij_export_onder_t_o_v_epex`)
+    zijn vervangen door `number.bevcc_pauze_boven_epex_dag`,
+    `number.bevcc_boost_onder_epex_dag` en `number.bevcc_boost_bij_export_onder_epex_dag`, met
+    de standaardwaarden. De oude verdwijnen vanzelf. Gebruik je ze in een eigen automatisering,
+    pas die dan aan.
+  - De pauzegrens zakt nooit onder de boostgrens.
+  - De EPEX-prijzen van vandaag komen van Tenergy. Die toont alleen tot ongeveer 11 uur
+    vooruit; tot het begin van de middag haalt BEVCC de prijzen van vandaag daarom op bij
+    [energy-charts](https://energy-charts.info) (Fraunhofer ISE): één keer per dag, en alleen
+    met *t.o.v. EPEX-dag*. Home Assistant moet dan ook `api.energy-charts.info` kunnen
+    bereiken.
+  - Kent BEVCC minder dan 90 % van de kwartierprijzen van vandaag, dan gelden de vaste
+    grenzen (`bron`: `vast (EPEX onbekend)`).
+  - `sensor.bevcc_epex_prijs` heeft nieuwe attributen `laagste_vandaag` en `hoogste_vandaag`.
+- *Boost bij*: de keuze *aFRR + onbalans* heet nu **aFRR + dynamisch + onbalans**. Het gedrag
+  is hetzelfde; die keuze telde dynamische import altijd al mee, maar de naam liet dat weg.
+  Een gekozen *aFRR + onbalans* gaat vanzelf over. Gebruik je de oude naam in een eigen
+  automatisering, pas die dan aan.
+- Dashboardkaart: de drie nieuwe percentages, en de kop toont de goedkoopste en de duurste
+  EPEX-prijs van vandaag. Plak de kaart opnieuw.
+
+### Opgelost
+
+- **Entiteit-ID's met de naam van een ruimte.** Wees je het apparaat BEVCC toe aan een
+  ruimte, dan zette Home Assistant de naam van die ruimte voor nieuwe of opnieuw gemaakte
+  entiteit-ID's (zoals `sensor.garage_bevcc_afnameprijs`), en vond de dashboardkaart ze niet
+  meer. De ID's blijven nu altijd `bevcc_…`. Zijn ze bij jou al veranderd, zie dan
+  [Probleemoplossing](README.md#probleemoplossing).
+
 ## [2.1.1] - 2026-12-05
 
 ### Toegevoegd
