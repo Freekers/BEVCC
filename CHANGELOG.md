@@ -5,6 +5,18 @@ Alle noemenswaardige wijzigingen in BEVCC. Versies volgen
 (2.0.0) betekent dat je iets moet aanpassen (bijvoorbeeld je installatie of je
 dashboard); dat staat dan bij die versie.
 
+## [2.2.1] - 2026-12-06
+
+### Opgelost
+
+- **EVCC ouder dan 0.316.** Tot versie 0.316 (september 2026) had EVCC de modi *PV* en
+  *Min+PV* in plaats van *Smart*. BEVCC kende alleen *Smart*: met een oudere EVCC pauzeerde
+  het alleen vanuit *Snel* en boostte het nooit, zonder melding. BEVCC behandelt *PV* en
+  *Min+PV* nu als *Smart*: het pauzeert en boost ook vanuit die modi, en zet daarna de
+  modus terug die er stond. Met EVCC 0.316 of nieuwer verandert er niets.
+- Dashboardkaart: tijdens een boost staat er naar welke modus EVCC daarna teruggaat, in
+  plaats van altijd *smart*. Plak de kaart opnieuw als je dat wilt zien.
+
 ## [2.2.0] - 2026-12-06
 
 ### Toegevoegd

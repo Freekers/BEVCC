@@ -468,9 +468,29 @@ def tak(doel, status=RUST, modus="smart", bewaard="smart", gebeurtenis="tik", mo
     (dict(doel=PAUZE, status=HANDMATIG), None),
     (dict(doel=GEEN), None),
     (dict(doel=BOOST, modus="fast", snel="fast", status=BOOST), None),       # boost loopt al
+    # EVCC vóór 0.316: PV en Min+PV tellen als Smart
+    (dict(doel=PAUZE, modus="pv"), "D"),
+    (dict(doel=PAUZE, modus="minpv"), "D"),
+    (dict(doel=BOOST, modus="pv"), "E"),
+    (dict(doel=BOOST, modus="minpv"), "E"),
+    (dict(doel=BOOST, status=PAUZE, modus="off", bewaard="minpv"), "E"),
+    (dict(doel=GEEN, status=BOOST, modus="now", bewaard="pv"), "F"),
+    (dict(doel=PAUZE, status=PAUZE, modus="minpv", gebeurtenis="modus", modus_na_status=True), "B2"),
 ])
 def test_sturing(args, verwacht):
     assert tak(**args) == verwacht
+
+
+@pytest.mark.parametrize("opties, slim, herstelbaar, niet", [
+    (("off", "smart", "now"), "smart", ("smart", "now"), ("pv", "minpv", "off")),
+    (("off", "pv", "minpv", "now"), "pv", ("pv", "minpv", "now"), ("smart", "off")),  # EVCC vóór 0.316
+    ((), "smart", ("smart", "pv", "minpv", "now"), ("off", None)),                     # opties onbekend
+])
+def test_slimme_modus(opties, slim, herstelbaar, niet):
+    m = Metingen(modus_opties=opties)
+    assert m.slim == slim
+    assert all(m.herstelbaar(x) for x in herstelbaar)
+    assert not any(m.herstelbaar(x) for x in niet)
 
 
 def test_verwacht():

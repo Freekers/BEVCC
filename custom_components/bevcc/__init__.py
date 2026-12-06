@@ -18,6 +18,7 @@ from homeassistant.helpers.storage import Store
 from .const import CONF_LAADPUNT, CONF_PREFIX, DOMAIN, LOGGER
 from .controller import Bevcc
 from .coordinator import BalansCoordinator, TenergyCoordinator
+from .logica import slimme_modus
 
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR, Platform.NUMBER, Platform.SELECT, Platform.SWITCH]
 
@@ -50,9 +51,12 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     modus = f"select.{entry.data[CONF_PREFIX]}_{entry.data[CONF_LAADPUNT]}_mode"
     stroom = f"select.{entry.data[CONF_PREFIX]}_{entry.data[CONF_LAADPUNT]}_max_current"
     try:
-        if data.get("status") in ("pauze", "boost") and hass.states.get(modus) is not None:
-            await hass.services.async_call("select", "select_option",
-                                           {"entity_id": modus, "option": data.get("te_herstellen_modus") or "smart"},
+        if data.get("status") in ("pauze", "boost") and (state := hass.states.get(modus)) is not None:
+            opties = state.attributes.get("options") or []
+            terug = data.get("te_herstellen_modus")
+            if not terug or (opties and terug not in opties):
+                terug = slimme_modus(opties)
+            await hass.services.async_call("select", "select_option", {"entity_id": modus, "option": terug},
                                            blocking=True)
         if data.get("te_herstellen_stroom") is not None and hass.states.get(stroom) is not None:
             await hass.services.async_call("select", "select_option",

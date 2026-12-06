@@ -8,6 +8,8 @@ Pauze  (EVCC-modus Uit): all-in afnameprijs boven de pauzegrens, terwijl de
        auto laadt.
 Boost  (EVCC-modus Snel): goedkope EMS-import (boostprijs onder de boostgrens)
        of goedkope teruglevering (exportprijs op of onder de exportgrens).
+Smart heette in EVCC vóór 0.316 PV, en Min+PV was Smart met 'altijd laden'; BEVCC
+behandelt die twee als Smart en zet na een pauze of boost de modus terug die er stond.
 Grenzen zijn vaste prijzen, of een plek tussen de goedkoopste (0 %) en de duurste
 (100 %) EPEX-kwartierprijs van vandaag ("EPEX-dag").
 """
@@ -78,6 +80,14 @@ class Instellingen:
     vaste_stroom: float = 10.0  # A
 
 
+SLIM = ("smart", "pv", "minpv")  # EVCC's Smart, en PV en Min+PV van EVCC vóór 0.316
+
+
+def slimme_modus(opties: tuple[str, ...] | list[str]) -> str:
+    """API-waarde van Smart: 'smart', of 'pv' bij EVCC vóór 0.316 (zonder 'smart')."""
+    return "pv" if "pv" in opties and "smart" not in opties else "smart"
+
+
 @dataclass(frozen=True)
 class Metingen:
     """Wat EVCC meldt (None = onbekend)."""
@@ -98,6 +108,14 @@ class Metingen:
     def snel(self) -> str:
         """API-waarde van EVCC's modus Snel ('now'; alleen 'fast' als dat de optie is)."""
         return "fast" if "fast" in self.modus_opties and "now" not in self.modus_opties else "now"
+
+    @property
+    def slim(self) -> str:
+        return slimme_modus(self.modus_opties)
+
+    def herstelbaar(self, modus: str | None) -> bool:
+        """Kan BEVCC na een pauze of boost naar deze modus terug (Smart of Snel)?"""
+        return modus in (*SLIM, self.snel) and (not self.modus_opties or modus in self.modus_opties)
 
 
 def allin(kaal: float, inst: Instellingen) -> float:
@@ -409,7 +427,7 @@ class Context:
     status: str
     modus: str | None
     snel: str
-    bewaard: str  # te herstellen modus: 'smart' of snel
+    bewaard: str  # te herstellen modus: Smart (of PV, Min+PV) of snel
     modus_na_status: bool  # de modus veranderde na de laatste statuswissel
     gebeurtenis: str = "tik"  # tik | modus (30 s stabiel) | controle (1 min na pauze/boost)
     van_onbeschikbaar: bool = False  # modus kwam terug uit unavailable/unknown
@@ -427,11 +445,11 @@ def kies_sturing(c: Context) -> str | None:
     B2 iemand anders wijzigde de modus tijdens pauze/boost -> handmatig
     C  handmatig, situatie voorbij -> rust
     D  pauze (vanuit Smart, Snel of een lopende boost)
-    E  boost (alleen vanuit Smart)
+    E  boost (alleen vanuit Smart; PV en Min+PV tellen als Smart)
     F  vrijgeven: terug naar de bewaarde modus
     """
     actief = c.status in (PAUZE, BOOST)
-    eigen = c.modus in ("off", "smart", c.snel) and c.modus != c.verwacht
+    eigen = c.modus in ("off", *SLIM, c.snel) and c.modus != c.verwacht
     if c.gebeurtenis == "controle" and actief and c.modus != c.verwacht and not c.modus_na_status:
         return "A"
     if c.gebeurtenis == "modus" and actief and eigen and c.van_onbeschikbaar:
@@ -440,9 +458,9 @@ def kies_sturing(c: Context) -> str | None:
         return "B2"
     if c.status == HANDMATIG and c.doel == GEEN:
         return "C"
-    if c.doel == PAUZE and ((c.status == RUST and c.modus in ("smart", c.snel)) or c.status == BOOST):
+    if c.doel == PAUZE and ((c.status == RUST and c.modus in (*SLIM, c.snel)) or c.status == BOOST):
         return "D"
-    if c.doel == BOOST and ((c.status == RUST and c.modus == "smart") or (c.status == PAUZE and c.bewaard == "smart")):
+    if c.doel == BOOST and ((c.status == RUST and c.modus in SLIM) or (c.status == PAUZE and c.bewaard in SLIM)):
         return "E"
     if actief and (c.doel == GEEN or (c.doel == BOOST and c.status == PAUZE)):
         return "F"

@@ -36,6 +36,7 @@ INLOGPAGINA = ('<form method="post"><input type="hidden" name="csrfmiddlewaretok
 MODUS = "select.evcc_alfen_mode"
 STROOM = "select.evcc_alfen_max_current"
 KEUZE = {"evcc_modus": MODUS}  # het gevonden laadpunt in het formulier
+OUDE_MODI = ("off", "pv", "minpv", "now")  # EVCC vóór 0.316: PV en Min+PV in plaats van Smart
 
 
 def ms(moment: datetime) -> int:
@@ -90,9 +91,10 @@ def aanroepen_naar(aioclient_mock, methode: str, url: str) -> list:
     return [c for c in aioclient_mock.mock_calls if c[0].lower() == methode and str(c[1]) == url]
 
 
-def evcc(hass: HomeAssistant, modus="smart", laadt="on", net=400, accu=0, auto_kw=0.0, soc=70, stroom="16"):
+def evcc(hass: HomeAssistant, modus="smart", laadt="on", net=400, accu=0, auto_kw=0.0, soc=70, stroom="16",
+         modi=("off", "smart", "now")):
     s = hass.states.async_set
-    s(MODUS, modus, {"options": ["off", "smart", "now"]})
+    s(MODUS, modus, {"options": list(modi)})
     s(STROOM, stroom, {"options": [str(i) for i in range(6, 33)]})
     s("select.evcc_alfen_min_current", "6", {"options": ["6"]})
     s("binary_sensor.evcc_alfen_connected", "on")
@@ -595,6 +597,39 @@ async def test_boost_met_laadstroom(hass: HomeAssistant, aioclient_mock, freezer
     assert aanroepen[-2:] in ([(MODUS, "smart"), (STROOM, "16")], [(STROOM, "16"), (MODUS, "smart")])
     assert hass.states.get("sensor.bevcc_status").state == "rust"
     assert hass.states.get("sensor.bevcc_status").attributes["te_herstellen_stroom"] is None
+
+
+@pytest.mark.parametrize("modus", ["pv", "minpv"])
+async def test_pauze_bij_evcc_voor_0_316(hass: HomeAssistant, aioclient_mock, freezer, aanroepen, modus) -> None:
+    # Oudere EVCC heeft PV en Min+PV in plaats van Smart: pauzeren en daarna dezelfde modus terug
+    nu = datetime(2026, 10, 17, 12, 18, tzinfo=timezone.utc)
+    freezer.move_to(nu)
+    evcc(hass, modus=modus, auto_kw=10, modi=OUDE_MODI)
+    entry = await opzetten(hass, aioclient_mock, tenergy_pagina(nu - timedelta(minutes=2), 300.0, 300.0))
+    await tik(hass, freezer)
+    assert aanroepen == [(MODUS, "off")]
+    assert hass.states.get("sensor.bevcc_status").attributes["te_herstellen_modus"] == modus
+    await nieuwe_prijs(hass, aioclient_mock, entry, tenergy_pagina(nu, 100.0, 100.0))
+    await tik(hass, freezer, keer=6)
+    await tik(hass, freezer, seconden=30, keer=4)
+    assert aanroepen[-1] == (MODUS, modus)
+    assert hass.states.get("sensor.bevcc_status").state == "rust"
+
+
+@pytest.mark.parametrize("modus", ["pv", "minpv"])
+async def test_boost_bij_evcc_voor_0_316(hass: HomeAssistant, aioclient_mock, freezer, aanroepen, modus) -> None:
+    # Boost vanuit PV of Min+PV, en daarna terug naar die modus (niet naar 'smart', dat kent EVCC niet)
+    nu = datetime(2026, 10, 17, 10, 20, tzinfo=timezone.utc)
+    freezer.move_to(nu)
+    evcc(hass, modus=modus, laadt="off", net=12500, accu=-11300, modi=OUDE_MODI)
+    await opzetten(hass, aioclient_mock, tenergy_pagina(nu - timedelta(minutes=2), 214.9, 33.7))
+    await tik(hass, freezer, seconden=60, keer=6)   # 5 min rust na het opstarten
+    assert aanroepen == [(MODUS, "now")]
+    assert hass.states.get("sensor.bevcc_status").attributes["te_herstellen_modus"] == modus
+    evcc(hass, modus="now", laadt="on", net=400, accu=0, auto_kw=6.9, modi=OUDE_MODI)
+    await tik(hass, freezer, seconden=60, keer=16)
+    assert aanroepen[-1] == (MODUS, modus)
+    assert hass.states.get("sensor.bevcc_status").state == "rust"
 
 
 # --- Overstap van de YAML-versie -------------------------------------------------------------
