@@ -7,6 +7,13 @@ dashboard); dat staat dan bij die versie.
 
 ## [2.2.0] - 2026-12-06
 
+### Toegevoegd
+
+- **Laadpunt kiezen bij het instellen.** BEVCC zoekt de EVCC-laadpunten zelf op in Home
+  Assistant en toont ze in een keuzelijst; met één laadpunt staat dat al gekozen. Het
+  EVCC-prefix en het laadpunt zelf invullen hoeft alleen nog als BEVCC geen laadpunt vindt.
+  Dat geldt ook voor *Opnieuw configureren*.
+
 ### Gewijzigd
 
 - **Prijsgrenzen t.o.v. de EPEX-dag** in plaats van t.o.v. het lopende EPEX-kwartier. Een
@@ -38,6 +45,14 @@ dashboard); dat staat dan bij die versie.
   automatisering, pas die dan aan.
 - Dashboardkaart: de drie nieuwe percentages, en de kop toont de goedkoopste en de duurste
   EPEX-prijs van vandaag. Plak de kaart opnieuw.
+
+### Opgelost
+
+- **Entiteit-ID's met de naam van een ruimte.** Wees je het apparaat BEVCC toe aan een
+  ruimte, dan zette Home Assistant de naam van die ruimte voor nieuwe of opnieuw gemaakte
+  entiteit-ID's (zoals `sensor.garage_bevcc_afnameprijs`), en vond de dashboardkaart ze niet
+  meer. De ID's blijven nu altijd `bevcc_…`. Zijn ze bij jou al veranderd, zie dan
+  [Probleemoplossing](README.md#probleemoplossing).
 
 ## [2.1.1] - 2026-12-05
 

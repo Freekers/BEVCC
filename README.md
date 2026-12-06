@@ -303,13 +303,24 @@ dan vult de thuisaccu (of het net) het verschil aan.
    |---|---|
    | Gebruikersnaam | Je gebruikersnaam voor het Balans-dashboard, zoals op `dashboard.balansenergie.nl`. |
    | Wachtwoord | Je wachtwoord voor het Balans-dashboard. |
+   | EVCC-laadpunt | Het laadpunt dat BEVCC stuurt, uit de lijst met laadpunten die BEVCC in Home Assistant vond. Heb je één laadpunt, dan staat het al gekozen. |
+
+   BEVCC herkent een laadpunt aan de EVCC-modus, `select.<prefix>_<laadpunt>_mode` met de
+   modi van EVCC als keuzes, samen met een entiteit van de EVCC-site met hetzelfde prefix,
+   zoals `sensor.<prefix>_grid_power`. Vindt BEVCC geen laadpunt (draait de EVCC-integratie
+   wel?), dan vul je zelf in:
+
+   | Veld | Wat |
+   |---|---|
    | EVCC-prefix | Het eerste deel van de EVCC-entiteiten, zoals `evcc` in `sensor.evcc_grid_power`. |
    | EVCC-laadpunt | Het middelste deel van `select.<prefix>_<laadpunt>_mode`, zoals `alfen` in `select.evcc_alfen_mode`. |
 
-   BEVCC controleert bij het opslaan of het inloggen lukt en of het laadpunt bestaat. Prefix
-   en laadpunt lees je af aan de entiteit-ID van de EVCC-modus (Instellingen → Apparaten
-   en diensten → Entiteiten, zoek op `_mode`). Daarna logt BEVCC zelf opnieuw in als de
-   sessie bij Balans verloopt (zie [Inloggen bij Balans](#inloggen-bij-balans)).
+   Prefix en laadpunt lees je af aan de entiteit-ID van de EVCC-modus (Instellingen →
+   Apparaten en diensten → Entiteiten, zoek op `_mode`).
+
+   BEVCC controleert bij het opslaan of het inloggen lukt en of het laadpunt bestaat. Daarna
+   logt BEVCC zelf opnieuw in als de sessie bij Balans verloopt (zie
+   [Inloggen bij Balans](#inloggen-bij-balans)).
 
    Wil je je wachtwoord niet in Home Assistant zetten, kies dan **Sessiecookie
    (geavanceerd)** en volg [docs/cookie.md](docs/cookie.md).
@@ -325,14 +336,14 @@ dan vult de thuisaccu (of het net) het verschil aan.
    `sensor.bevcc_afnameprijs` heeft een prijs. Na een minuut is
    `binary_sensor.bevcc_afrr_importsessie` *aan* of *uit*, niet *niet beschikbaar*.
 
-Het inloggen, het prefix of het laadpunt wijzigen gaat via Instellingen → Apparaten en
-diensten → BEVCC → ⋮ → *Opnieuw configureren*.
+Het inloggen of het laadpunt wijzigen gaat via Instellingen → Apparaten en diensten →
+BEVCC → ⋮ → *Opnieuw configureren*.
 
 ### Van een cookie naar gebruikersnaam en wachtwoord (vanaf 2.0)
 
 Heb je BEVCC 2.0 ingesteld met een sessiecookie? Die blijft werken tot hij verloopt. Stap
 over via BEVCC → ⋮ → *Opnieuw configureren* → **Inloggen met gebruikersnaam en
-wachtwoord**; prefix en laadpunt staan al ingevuld. Verloopt de cookie eerder, dan vraagt
+wachtwoord**; het laadpunt staat al gekozen. Verloopt de cookie eerder, dan vraagt
 Home Assistant om opnieuw in te loggen, en kun je daar dezelfde keuze maken.
 
 ## Overstappen van versie 1 (YAML-package)
@@ -367,8 +378,8 @@ het package nog draait.
    verwijderde package.
 
 6. **Voeg BEVCC toe** zoals in [Installatie](#installatie), stap 4, met je gebruikersnaam
-   en wachtwoord voor het Balans-dashboard, en hetzelfde prefix en laadpunt als in
-   `secrets.yaml`. Het instellen ruimt de entiteiten op die het
+   en wachtwoord voor het Balans-dashboard, en hetzelfde laadpunt als in `secrets.yaml`
+   (prefix en laadpunt). Het instellen ruimt de entiteiten op die het
    package in Home Assistant achterliet (*'wordt niet meer geleverd'*), zodat de
    integratie dezelfde entiteit-ID's krijgt, zoals `sensor.bevcc_afnameprijs` en niet
    `sensor.bevcc_afnameprijs_2`. Entiteiten met dezelfde ID houden hun geschiedenis.
@@ -861,14 +872,16 @@ Let op:
 
 ### Eén plek voor de EVCC-koppeling
 
-Alle EVCC-entiteiten volgen uit het prefix en het laadpunt die je bij het instellen opgeeft.
+Alle EVCC-entiteiten volgen uit het prefix en het laadpunt die bij het instellen gekozen
+of ingevuld zijn.
 Op het dashboard gebruik je de eigen BEVCC-entiteiten (zoals `select.bevcc_evcc_modus`, dat
 de modus doorgeeft aan EVCC), zodat de kaart bij iedereen werkt. Watt of kilowatt maakt
 niet uit: BEVCC rekent om.
 
 ## Entiteiten
 
-Alle entiteiten horen bij het apparaat **BEVCC**.
+Alle entiteiten horen bij het apparaat **BEVCC**. Hun ID's beginnen altijd met `bevcc_`,
+ook als je het apparaat aan een ruimte toewijst; de dashboardkaart rekent daarop.
 
 | Entiteit | Wat |
 |---|---|
@@ -921,6 +934,14 @@ dashboard in je browser wel werkt, meld het dan als
 bestaat niet (meer) of is onbereikbaar. Controleer de EVCC-integratie, of pas prefix en
 laadpunt aan via BEVCC → ⋮ → *Opnieuw configureren*. Heb je EVCC-entiteiten hernoemd, dan
 moeten ook de andere namen uit [Vereisten](#vereisten) kloppen.
+
+**De dashboardkaart vindt de entiteiten niet, nadat je BEVCC aan een ruimte toewees.**
+Tot en met versie 2.1 zette Home Assistant dan de naam van de ruimte voor de entiteit-ID's,
+zoals `sensor.garage_bevcc_afnameprijs`. Vanaf 2.2.0 gebeurt dat niet meer, maar ID's die al
+veranderd zijn, blijven zo. Laat Home Assistant ze na de update opnieuw maken: Instellingen
+→ Apparaten en diensten → Entiteiten, selecteer de entiteiten van BEVCC en kies in het menu
+⋮ voor het opnieuw maken van de entiteit-ID's. Ze worden dan weer `bevcc_…`, ook met het
+apparaat in de ruimte. Pas eigen automatiseringen die de ID met de ruimte gebruiken aan.
 
 **Entiteiten met `_2` aan het eind** (zoals `sensor.bevcc_afnameprijs_2`). Dan bestond de
 oude entiteit nog toen je BEVCC toevoegde. Verwijder de oude (Instellingen → Apparaten en

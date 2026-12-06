@@ -7,6 +7,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import restore_state
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity import Entity
+from homeassistant.util import slugify
 
 from .const import DOMAIN, LOGGER, NAAM, VERSIE
 from .controller import Bevcc
@@ -24,6 +25,12 @@ class BevccEntiteit(Entity):
         self._attr_unique_id = f"{bevcc.entry.entry_id}_{sleutel}"
         self._attr_name = naam
         self._attr_icon = icoon
+        # Een vaste entiteit-ID (domein.bevcc_<naam>), ook als het apparaat in een ruimte
+        # staat. Zonder eigen voorstel zet Home Assistant de naam van de ruimte ervoor, bij
+        # het aanmaken en bij 'entiteit-ID's opnieuw genereren', en dan vindt het dashboard
+        # de entiteiten niet. Het domein is de module van het platform (sensor, select, ...).
+        domein = type(self).__module__.rsplit(".", 1)[-1]
+        self.entity_id = f"{domein}.{slugify(f'{NAAM} {naam}')}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, bevcc.entry.entry_id)}, name=NAAM, manufacturer="BEVCC (fanproject)",
             model="Balans Energie EVCC Companion", sw_version=VERSIE, entry_type=DeviceEntryType.SERVICE,

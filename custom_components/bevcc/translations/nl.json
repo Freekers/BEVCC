@@ -32,12 +32,14 @@
           "username": "Gebruikersnaam",
           "password": "Wachtwoord",
           "evcc_prefix": "EVCC-prefix",
-          "evcc_laadpunt": "EVCC-laadpunt"
+          "evcc_laadpunt": "EVCC-laadpunt",
+          "evcc_modus": "EVCC-laadpunt"
         },
         "data_description": {
           "username": "Je gebruikersnaam voor het Balans-dashboard.",
-          "evcc_prefix": "Het eerste deel van de EVCC-entiteiten, zoals 'evcc' in sensor.evcc_grid_power.",
-          "evcc_laadpunt": "Het middelste deel van select.PREFIX_LAADPUNT_mode, zoals 'alfen' in select.evcc_alfen_mode."
+          "evcc_prefix": "Het eerste deel van de EVCC-entiteiten, zoals 'evcc' in sensor.evcc_grid_power. BEVCC vond geen EVCC-laadpunt in Home Assistant; vul daarom zelf prefix en laadpunt in.",
+          "evcc_laadpunt": "Het middelste deel van select.PREFIX_LAADPUNT_mode, zoals 'alfen' in select.evcc_alfen_mode.",
+          "evcc_modus": "Het laadpunt dat BEVCC stuurt. BEVCC vond deze laadpunten in de EVCC-integratie (ha-evcc)."
         }
       },
       "cookie": {
@@ -46,12 +48,14 @@
         "data": {
           "cookie": "Balans-cookie",
           "evcc_prefix": "EVCC-prefix",
-          "evcc_laadpunt": "EVCC-laadpunt"
+          "evcc_laadpunt": "EVCC-laadpunt",
+          "evcc_modus": "EVCC-laadpunt"
         },
         "data_description": {
           "cookie": "De hele Cookie-header. Deel hem met niemand: wie hem heeft, kan in je Balans-account.",
-          "evcc_prefix": "Het eerste deel van de EVCC-entiteiten, zoals 'evcc' in sensor.evcc_grid_power.",
-          "evcc_laadpunt": "Het middelste deel van select.PREFIX_LAADPUNT_mode, zoals 'alfen' in select.evcc_alfen_mode."
+          "evcc_prefix": "Het eerste deel van de EVCC-entiteiten, zoals 'evcc' in sensor.evcc_grid_power. BEVCC vond geen EVCC-laadpunt in Home Assistant; vul daarom zelf prefix en laadpunt in.",
+          "evcc_laadpunt": "Het middelste deel van select.PREFIX_LAADPUNT_mode, zoals 'alfen' in select.evcc_alfen_mode.",
+          "evcc_modus": "Het laadpunt dat BEVCC stuurt. BEVCC vond deze laadpunten in de EVCC-integratie (ha-evcc)."
         }
       }
     },
@@ -60,7 +64,8 @@
       "geen_gegevens": "Inloggen lukte, maar de Balans-API gaf geen prijsgegevens. Werkt het dashboard bij jou wel?",
       "cookie_ongeldig": "Balans geeft met deze cookie geen gegevens (inlogpagina). Log opnieuw in en kopieer de hele Cookie-header.",
       "geen_verbinding": "Balans Energie is niet bereikbaar. Probeer het later opnieuw.",
-      "laadpunt_onbekend": "select.PREFIX_LAADPUNT_mode bestaat niet. Controleer prefix en laadpunt (en of de EVCC-integratie werkt)."
+      "laadpunt_onbekend": "select.PREFIX_LAADPUNT_mode bestaat niet. Controleer prefix en laadpunt (en of de EVCC-integratie werkt).",
+      "modus_onbereikbaar": "Deze EVCC-modus heeft nu geen toestand. Staat de entiteit aan en werkt de EVCC-integratie?"
     },
     "abort": {
       "already_configured": "BEVCC is al ingesteld.",
