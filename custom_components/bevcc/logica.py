@@ -8,8 +8,8 @@ Pauze  (EVCC-modus Uit): all-in afnameprijs boven de pauzegrens, terwijl de
        auto laadt.
 Boost  (EVCC-modus Snel): goedkope EMS-import (boostprijs onder de boostgrens)
        of goedkope teruglevering (exportprijs op of onder de exportgrens).
-Grenzen zijn vaste prijzen, of een percentage boven of onder de all-in
-EPEX-prijs van het kwartier.
+Grenzen zijn vaste prijzen, of een plek tussen de goedkoopste (0 %) en de duurste
+(100 %) EPEX-kwartierprijs van vandaag ("EPEX-dag").
 """
 from __future__ import annotations
 
@@ -27,12 +27,18 @@ MINUUT = 60 * SECONDE
 # Keuzes (zoals ze in Home Assistant getoond worden)
 ALLEEN_AFRR = "alleen aFRR"
 AFRR_DYNAMISCH = "aFRR + dynamisch"
-AFRR_ONBALANS = "aFRR + onbalans"
+AFRR_ONBALANS = "aFRR + dynamisch + onbalans"  # alle EMS-import
 BOOST_BIJ = [ALLEEN_AFRR, AFRR_DYNAMISCH, AFRR_ONBALANS]
 
 GRENZEN_VAST = "vaste prijzen"
-GRENZEN_EPEX = "t.o.v. EPEX"
+GRENZEN_EPEX = "t.o.v. EPEX-dag"
 PRIJSGRENZEN = [GRENZEN_VAST, GRENZEN_EPEX]
+
+# Keuzes die van naam veranderden: oude naam -> nieuwe keuze
+OUDE_KEUZES = {
+    "aFRR + onbalans": AFRR_ONBALANS,  # tot 2.1: zelfde gedrag, de naam liet dynamisch weg
+    "t.o.v. EPEX": GRENZEN_EPEX,  # 2.0-2.1: t.o.v. het huidige kwartier; nu t.o.v. de dag
+}
 
 STROOM_VOL = "vol vermogen"
 STROOM_REGELEN = "regelen op import/export"
@@ -56,9 +62,10 @@ class Instellingen:
     pauze_boven: float = 0.35
     boost_onder: float = 0.20
     export_onder: float = 0.30
-    pauze_procent: float = 20.0
-    boost_procent: float = -20.0
-    export_procent: float = -10.0
+    # EPEX-dag: plek tussen de goedkoopste (0 %) en de duurste (100 %) kwartierprijs van vandaag
+    pauze_dag: float = 80.0
+    boost_dag: float = 10.0
+    export_dag: float = 20.0
     boost_import: bool = True
     boost_export: bool = False
     boost_bij: str = ALLEEN_AFRR
@@ -121,6 +128,8 @@ class Prijzen:
     export_bron: str = "onbekend"
     epex: float | None = None
     epex_kaal: float | None = None
+    epex_laagste: float | None = None  # all-in, goedkoopste kwartier van vandaag
+    epex_hoogste: float | None = None  # all-in, duurste kwartier van vandaag
     dynamisch_kaal: float | None = None
     dynamisch_bron: str = ""
     kwartierprijs: float | None = None
@@ -131,9 +140,9 @@ class Prijzen:
     tennet_actueel: bool = False
 
 
-def _grens(epex: float, procent: float) -> float:
-    # Boven of onder de EPEX-prijs, ook als die negatief is
-    return round(epex + abs(epex) * procent / 100, 5)
+def _grens(laagste: float, hoogste: float, procent: float) -> float:
+    # Plek tussen de goedkoopste (0 %) en de duurste (100 %) kwartierprijs van de dag
+    return round(laagste + (hoogste - laagste) * procent / 100, 5)
 
 
 def bereken_prijzen(balans: BalansKwartier | None, tenergy: TenergyPrijzen | None,
@@ -143,6 +152,8 @@ def bereken_prijzen(balans: BalansKwartier | None, tenergy: TenergyPrijzen | Non
     epex_mwh = tenergy.epex_op(nu) if tenergy is not None else None
     epex_kaal = epex_mwh / 1000 if epex_mwh is not None else None
     epex = allin(epex_kaal, inst) if epex_kaal is not None else None
+    dag = tenergy.epex_dag(nu) if tenergy is not None else None
+    laagste, hoogste = (allin(dag[0] / 1000, inst), allin(dag[1] / 1000, inst)) if dag else (None, None)
 
     # Dynamisch (day-ahead): de prijs van Balans, of anders de EPEX-prijs
     dynamisch_kaal, dynamisch_bron = None, ""
@@ -200,18 +211,19 @@ def bereken_prijzen(balans: BalansKwartier | None, tenergy: TenergyPrijzen | Non
     exportprijs = allin(export_kaal, inst) if export_kaal is not None else None
 
     # Grenzen
-    if inst.prijsgrenzen == GRENZEN_EPEX and epex is not None:
-        # Nooit pauzeren terwijl je betaald krijgt om af te nemen, ook niet bij negatieve EPEX
-        pauzegrens = max(_grens(epex, inst.pauze_procent), 0.0)
-        boostgrens = _grens(epex, inst.boost_procent)
-        exportgrens = _grens(epex, inst.export_procent)
-        grens_bron = "EPEX"
+    if inst.prijsgrenzen == GRENZEN_EPEX and laagste is not None and hoogste is not None:
+        boostgrens = _grens(laagste, hoogste, inst.boost_dag)
+        exportgrens = _grens(laagste, hoogste, inst.export_dag)
+        # De pauzegrens nooit onder de boostgrens (anders willen pauze en boost bij dezelfde
+        # prijs), en nooit pauzeren terwijl je betaald krijgt om af te nemen
+        pauzegrens = max(_grens(laagste, hoogste, inst.pauze_dag), boostgrens, 0.0)
+        grens_bron = "EPEX-dag"
     else:
         pauzegrens, boostgrens, exportgrens = inst.pauze_boven, inst.boost_onder, inst.export_onder
         grens_bron = "vast (EPEX onbekend)" if inst.prijsgrenzen == GRENZEN_EPEX else "vast"
 
     return Prijzen(afnameprijs, afname_kaal, bron, boostprijs, boost_bron, exportprijs, export_kaal,
-                   export_bron, epex, epex_kaal, dynamisch_kaal, dynamisch_bron, kwartierprijs,
+                   export_bron, epex, epex_kaal, laagste, hoogste, dynamisch_kaal, dynamisch_bron, kwartierprijs,
                    pauzegrens, boostgrens, exportgrens, grens_bron, live)
 
 

@@ -1,4 +1,4 @@
-"""Instellingen met een getal: prijsgrenzen, percentages t.o.v. EPEX, vermogen, accu, tarieven."""
+"""Instellingen met een getal: prijsgrenzen (vast of t.o.v. de EPEX-dag), vermogen, accu, tarieven."""
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -8,8 +8,10 @@ from homeassistant.components.number import NumberMode, RestoreNumber
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfElectricCurrent, UnitOfPower
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .const import DOMAIN
 from .controller import Bevcc
 from .entity import BevccEntiteit, oude_waarde
 from .logica import Instellingen
@@ -42,9 +44,10 @@ GETALLEN: list[Getal] = [
           _boost_onder_uit_1_3),
     Getal("export_onder", "Boost bij export onder", -2.00, 1.50, 0.01, EUR_KWH, "mdi:cash-refund",
           "input_number.bevcc_boost_export_onder"),
-    Getal("pauze_procent", "Pauze boven t.o.v. EPEX", -50, 500, 1, PERCENTAGE, "mdi:percent"),
-    Getal("boost_procent", "Boost onder t.o.v. EPEX", -100, 100, 1, PERCENTAGE, "mdi:percent"),
-    Getal("export_procent", "Boost bij export onder t.o.v. EPEX", -100, 100, 1, PERCENTAGE, "mdi:percent"),
+    # EPEX-dag: 0 % = het goedkoopste kwartier van vandaag, 100 % = het duurste
+    Getal("pauze_dag", "Pauze boven (EPEX-dag)", -50, 150, 1, PERCENTAGE, "mdi:chart-bell-curve"),
+    Getal("boost_dag", "Boost onder (EPEX-dag)", -50, 150, 1, PERCENTAGE, "mdi:chart-bell-curve"),
+    Getal("export_dag", "Boost bij export onder (EPEX-dag)", -50, 150, 1, PERCENTAGE, "mdi:chart-bell-curve"),
     Getal("min_vermogen", "Boost min. EMS-vermogen", 0.5, 16, 0.5, UnitOfPower.KILO_WATT, "mdi:transmission-tower-import",
           "input_number.bevcc_boost_min_import"),
     Getal("accu_ondergrens", "Accu-ondergrens", 0, 100, 1, PERCENTAGE, "mdi:home-battery-outline",
@@ -56,8 +59,16 @@ GETALLEN: list[Getal] = [
 ]
 
 
+# Percentages t.o.v. het huidige EPEX-kwartier (2.0-2.1), vervangen door de EPEX-dag
+VERVALLEN = ("pauze_procent", "boost_procent", "export_procent")
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, voeg_toe: AddEntitiesCallback) -> None:
     bevcc: Bevcc = entry.runtime_data
+    register = er.async_get(hass)
+    for sleutel in VERVALLEN:
+        if entity_id := register.async_get_entity_id("number", DOMAIN, f"{entry.entry_id}_{sleutel}"):
+            register.async_remove(entity_id)
     voeg_toe(BevccGetal(bevcc, g) for g in GETALLEN)
 
 

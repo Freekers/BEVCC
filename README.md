@@ -11,9 +11,9 @@ onbalansprijs en de aFRR-sessies van je thuisbatterij bij Balans Energie:
   het net, dan zet BEVCC EVCC op *Snel*, zodat de auto meelaadt.
 - **Boost bij export** (optioneel): verkoopt het EMS stroom uit je thuisbatterij voor een
   lage prijs, dan zet BEVCC EVCC op *Snel*, zodat je die stroom zelf gebruikt.
-- **Prijsgrenzen vast of t.o.v. EPEX**: een vaste prijs per kWh, of een percentage boven
-  of onder de day-aheadprijs (EPEX) van het kwartier, bijvoorbeeld 'pauze als de prijs 20 %
-  boven EPEX ligt'.
+- **Prijsgrenzen vast of t.o.v. de EPEX-dag**: een vaste prijs per kWh, of een plek tussen
+  de goedkoopste en de duurste day-aheadprijs (EPEX) van vandaag, bijvoorbeeld 'boost alleen
+  zo goedkoop als in de goedkoopste kwartieren van vandaag'.
 - **Laadstroom bij boost**: op vol vermogen, geregeld op de import of export (de auto neemt
   niet meer dan de goedkope stroom levert), of op een vaste laadstroom.
 - **Terugzetten**: daarna krijgt EVCC de modus (en de maximale laadstroom) terug die er
@@ -40,7 +40,7 @@ alleen tijdens een boost.
 
 - [Wat BEVCC doet](#wat-bevcc-doet)
 - [Hoe BEVCC de prijs bepaalt](#hoe-bevcc-de-prijs-bepaalt)
-- [Prijsgrenzen: vast of t.o.v. EPEX](#prijsgrenzen-vast-of-tov-epex)
+- [Prijsgrenzen: vast of t.o.v. de EPEX-dag](#prijsgrenzen-vast-of-tov-de-epex-dag)
 - [Laadstroom bij boost](#laadstroom-bij-boost)
 - [Vereisten](#vereisten)
 - [Installatie](#installatie)
@@ -65,7 +65,7 @@ alleen tijdens een boost.
 | **Boost bij export** (standaard uit) | het EMS levert stroom uit de thuisaccu terug voor een all-in prijs op of onder de **exportgrens** (standaard € 0,30/kWh), thuisaccu op of boven de *ondergrens* (of: ondergrens genegeerd) | Smart → **Snel** | terug naar Smart als de goedkope teruglevering voorbij is |
 | **Rust** | geen van beide | ongewijzigd | – |
 
-De grenzen zijn een vaste prijs of een percentage t.o.v. EPEX (zie [Prijsgrenzen](#prijsgrenzen-vast-of-tov-epex)).
+De grenzen zijn een vaste prijs of volgen de EPEX-prijzen van vandaag (zie [Prijsgrenzen](#prijsgrenzen-vast-of-tov-de-epex-dag)).
 De grenzen die op dit moment gelden staan in `sensor.bevcc_pauzegrens`,
 `sensor.bevcc_boostgrens` en `sensor.bevcc_exportgrens`.
 
@@ -130,7 +130,9 @@ uit de Balans-API (`binary_sensor.bevcc_afrr_importsessie`,
 `binary_sensor.bevcc_dynamische_import`). De live onbalansprijzen per minuut en de
 EPEX-prijs per kwartier komen van de openbare pagina met actuele onbalansprijzen van
 [Tenergy Services](https://services.tenergy.nl/public.aspx/actualimbalanceprices), op
-basis van TenneT-gegevens.
+basis van TenneT-gegevens. Voor de prijsgrenzen t.o.v. de EPEX-dag vult BEVCC de
+EPEX-prijzen van vandaag zo nodig aan met die van [energy-charts](https://energy-charts.info)
+(zie [Prijsgrenzen](#prijsgrenzen-vast-of-tov-de-epex-dag)).
 
 **Voorbeeld.** *Afnemen* is 214,90 €/MWh = € 0,2149/kWh kaal. All-in:
 0,2149 × 1,21 + 0,02 + 0,11085 = **€ 0,391/kWh**: boven € 0,35, dus pauze als de auto
@@ -159,53 +161,75 @@ jouw EMS levert extra terug, en dat wordt afgerekend tegen de opregelprijs. Die 
 de kolom *Afnemen*. In de bekeken gegevens van Balans was de aFRR-exportprijs van elk
 sessiekwartier gelijk aan de onbalansprijs voor afnemen van dat kwartier.
 
-## Prijsgrenzen: vast of t.o.v. EPEX
+## Prijsgrenzen: vast of t.o.v. de EPEX-dag
 
 Met **Prijsgrenzen** (`select.bevcc_prijsgrenzen`) kies je hoe BEVCC de pauzegrens, de
 boostgrens en de exportgrens bepaalt:
 
 - **vaste prijzen** (standaard, zoals in versie 1): *Pauze boven*, *Boost onder* en
   *Boost bij export onder*, all-in in € per kWh.
-- **t.o.v. EPEX**: een percentage boven of onder de **all-in EPEX-prijs** van het lopende
-  kwartier: *Pauze boven t.o.v. EPEX* (standaard +20 %), *Boost onder t.o.v. EPEX*
-  (standaard −20 %) en *Boost bij export onder t.o.v. EPEX* (standaard −10 %).
+- **t.o.v. EPEX-dag**: een plek tussen de **goedkoopste** (0 %) en de **duurste** (100 %)
+  all-in EPEX-kwartierprijs van vandaag: *Boost onder (EPEX-dag)* (standaard 10 %), *Boost
+  bij export onder (EPEX-dag)* (standaard 20 %) en *Pauze boven (EPEX-dag)* (standaard 80 %).
 
 De EPEX-prijs is de day-aheadprijs van de Nederlandse stroombeurs, per kwartier. Hij staat
-een dag vooraf vast en is dus voorspelbaar; de onbalansprijs is dat niet. Met grenzen
-t.o.v. EPEX pauzeert BEVCC als de onbalansprijs uitschiet ten opzichte van wat die
-stroom 'normaal' op dat moment kost, en boost het als hij er duidelijk onder ligt. Op een
-zonnige middag met lage EPEX-prijzen liggen de grenzen dan vanzelf lager dan op een
-winteravond.
+een dag vooraf vast en is dus voorspelbaar; de onbalansprijs is dat niet. Met grenzen t.o.v.
+de EPEX-dag boost BEVCC alleen als de prijs zo laag is als in de goedkoopste kwartieren van
+vandaag, en pauzeert het alleen als hij zo hoog is als in de duurste. Op een dure dag liggen
+de grenzen hoger dan op een goedkope dag, maar binnen een dag blijven ze gelijk.
 
 ```text
-grens = EPEX all-in + |EPEX all-in| × percentage
+verschil = duurste kwartier − goedkoopste kwartier      (all-in, vandaag)
+grens    = goedkoopste kwartier + verschil × percentage
 ```
 
-**Voorbeeld.** EPEX is 100 €/MWh kaal = 0,1 × 1,21 + 0,02 + 0,11085 = **€ 0,252** all-in.
-Met de standaardwaarden:
+**Voorbeeld.** Op 3 december 2026 kostte EPEX tussen 206 en 930 €/MWh kaal, all-in
+(kaal × 1,21 + 0,02 + 0,11085) **€ 0,380** tot **€ 1,256**: een verschil van € 0,876. Met de
+standaardwaarden:
 
 | Grens | Percentage | Grens all-in |
 |---|---|---|
-| Pauzegrens | +20 % | € 0,302 |
-| Boostgrens | −20 % | € 0,201 |
-| Exportgrens | −10 % | € 0,227 |
+| Boostgrens | 10 % | € 0,467 |
+| Exportgrens | 20 % | € 0,555 |
+| Pauzegrens | 80 % | € 1,080 |
 
-- **Waarom all-in?** Alle andere prijzen en grenzen in BEVCC zijn all-in. Een percentage
-  op de kale prijs zou rond een kale prijs van nul ook onbruikbaar worden: 20 % van 1 €/MWh
-  is niets.
-- **Negatieve EPEX-prijs.** Door de absolute waarde blijft 'boven' boven en 'onder' onder:
-  bij een all-in EPEX-prijs van − € 0,232 (−300 €/MWh kaal) is de boostgrens bij −20 %
-  − € 0,279. De **pauzegrens zakt niet onder € 0,00**: BEVCC pauzeert nooit terwijl je
-  betaald krijgt om af te nemen.
-- **Rond een all-in EPEX-prijs van nul** (ongeveer −108 €/MWh kaal) is de marge in euro's
-  klein. Kies dan een groter percentage, of vaste grenzen.
-- **Geen EPEX-prijs?** Kan BEVCC de EPEX-prijs van het kwartier niet lezen, dan gelden de
-  vaste grenzen. Het attribuut `bron` van de grenssensoren zegt dan `vast (EPEX
+- **Waarom de hele dag, en niet het lopende kwartier?** Tot en met versie 2.1 was het een
+  percentage t.o.v. de EPEX-prijs van het lopende kwartier. Zo'n grens beweegt met de prijs
+  mee: op 3 december lag de boostgrens om 18:00 dan rond € 1,00, terwijl de nacht € 0,40
+  kostte. BEVCC boostte dan bij een prijs die 'goedkoper dan nu' was, maar duur voor die
+  dag. T.o.v. de dag blijft de boostgrens bij de goedkoopste kwartieren.
+- **Vandaag** is van 00:00 tot 24:00 Nederlandse tijd. Om middernacht gaan de grenzen naar de
+  prijzen van de nieuwe dag.
+- **Waar komen de prijzen van vandaag vandaan?** Van de pagina van Tenergy, net als de
+  EPEX-prijs van het lopende kwartier. Die toont alleen tot ongeveer 11 uur vooruit: de
+  hele dag staat er pas vanaf het begin van de middag op. Tot dan haalt BEVCC de prijzen
+  van vandaag op bij [energy-charts](https://energy-charts.info) (Fraunhofer ISE; gegevens
+  Bundesnetzagentur | SMARD.de, CC BY 4.0): in de praktijk één keer per dag, kort na
+  middernacht, en alleen met *Prijsgrenzen* = *t.o.v. EPEX-dag*. BEVCC vraagt alleen de
+  prijzen van een datum op; zoals bij elke website ziet energy-charts daarbij wel je
+  IP-adres. Mislukt het, dan probeert BEVCC het na een kwartier opnieuw.
+- **Dynamische import.** In een kwartier met dynamische import is de boostprijs de
+  EPEX-prijs van dat kwartier. BEVCC boost dan alleen in de goedkoopste kwartieren van de dag.
+- **Onder 0 % of boven 100 %** kan ook (van −50 tot 150 %): bijvoorbeeld *Pauze boven* op
+  110 % pauzeert pas boven het duurste kwartier van vandaag.
+- **Een vlakke dag.** Liggen de prijzen van vandaag dicht bij elkaar, dan liggen de grenzen
+  dat ook, en pauzeert BEVCC al bij een kleine uitschieter van de onbalansprijs. Wil je dat
+  niet, zet *Pauze boven (EPEX-dag)* boven 100 %, of gebruik vaste grenzen.
+- **De pauzegrens zakt nooit onder de boostgrens**, en **nooit onder € 0,00**: BEVCC
+  pauzeert nooit terwijl je betaald krijgt om af te nemen. Negatieve EPEX-prijzen werken
+  verder gewoon: de grenzen liggen dan tussen dezelfde goedkoopste en duurste prijs.
+- **All-in of kaal** maakt voor het percentage niet uit: de plek tussen de goedkoopste en de
+  duurste prijs is hetzelfde. De grenzen zelf zijn all-in, zoals alle prijzen in BEVCC.
+- **Geen EPEX-prijzen?** Kent BEVCC (via Tenergy en energy-charts samen) minder dan 90 % van
+  de kwartierprijzen van vandaag, dan
+  gelden de vaste grenzen. Het attribuut `bron` van de grenssensoren zegt dan `vast (EPEX
   onbekend)`, en de dashboardkaart toont een oranje balk.
 - De afnameprijs, boostprijs en exportprijs zelf veranderen niet: alleen de grens waarmee
   ze vergeleken worden. De marge van € 0,02 tegen heen-en-weer schakelen blijft gelijk.
 
-De EPEX-prijs zelf staat in `sensor.bevcc_epex_prijs` (all-in, attribuut `kaal`).
+De EPEX-prijs van het lopende kwartier staat in `sensor.bevcc_epex_prijs` (all-in,
+attribuut `kaal`), met de goedkoopste en de duurste van vandaag in de attributen
+`laagste_vandaag` en `hoogste_vandaag` (all-in).
 
 ## Laadstroom bij boost
 
@@ -241,7 +265,7 @@ dan vult de thuisaccu (of het net) het verschil aan.
 - **Home Assistant 2025.1 of nieuwer**, met [HACS](https://hacs.xyz) (of installeer
   handmatig, zie hieronder).
 - Home Assistant moet `dashboard.balansenergie.nl` en `services.tenergy.nl` kunnen
-  bereiken.
+  bereiken, en met *Prijsgrenzen* = *t.o.v. EPEX-dag* ook `api.energy-charts.info`.
 - Aanbevolen: een **circuit met maximale stroom** (hoofdzekering) in EVCC. In de modus
   Snel laadt de auto op vol vermogen terwijl de thuisaccu ook laadt; EVCC's
   vermogensbegrenzing blijft daarbij gewoon gelden. *Laadstroom bij boost* verlaagt alleen
@@ -410,7 +434,7 @@ Deze **veranderen**:
 
 **Nieuw** in versie 2: `binary_sensor.bevcc_dynamische_import`, `sensor.bevcc_epex_prijs`,
 `sensor.bevcc_pauzegrens`, `sensor.bevcc_boostgrens`, `sensor.bevcc_exportgrens`,
-`select.bevcc_prijsgrenzen`, de drie percentages t.o.v. EPEX en
+`select.bevcc_prijsgrenzen`, de drie percentages t.o.v. de EPEX-dag en
 `number.bevcc_vaste_laadstroom`.
 
 ### Terug naar versie 1
@@ -432,18 +456,18 @@ ze op alfabetische volgorde; op de dashboardkaart en hieronder staan *Boost bij*
 | Instelling | Entiteit | Standaard | Betekenis |
 |---|---|---|---|
 | Actief | `switch.bevcc_actief` | aan | Uit: BEVCC zet EVCC terug en doet niets meer. |
-| Boost bij | `select.bevcc_boost_bij` | alleen aFRR | *alleen aFRR*: alleen tijdens een aFRR-importsessie. *aFRR + dynamisch*: ook tijdens dynamische (day-ahead) import. *aFRR + onbalans*: bij alle EMS-import, dus ook dynamisch. Zie [ontwerpkeuzes](#boost-bij-afrr-dynamisch-of-onbalans). |
-| Prijsgrenzen | `select.bevcc_prijsgrenzen` | vaste prijzen | *vaste prijzen* of *t.o.v. EPEX*. Zie [Prijsgrenzen](#prijsgrenzen-vast-of-tov-epex). |
+| Boost bij | `select.bevcc_boost_bij` | alleen aFRR | *alleen aFRR*: alleen tijdens een aFRR-importsessie. *aFRR + dynamisch*: ook tijdens dynamische (day-ahead) import. *aFRR + dynamisch + onbalans*: bij alle EMS-import. Zie [ontwerpkeuzes](#boost-bij-afrr-dynamisch-of-onbalans). |
+| Prijsgrenzen | `select.bevcc_prijsgrenzen` | vaste prijzen | *vaste prijzen* of *t.o.v. EPEX-dag*. Zie [Prijsgrenzen](#prijsgrenzen-vast-of-tov-de-epex-dag). |
 | Pauze boven | `number.bevcc_pauze_boven` | € 0,35 | All-in prijs waarboven het laden pauzeert (vaste prijzen). |
-| Pauze boven t.o.v. EPEX | `number.bevcc_pauze_boven_t_o_v_epex` | +20 % | Pauze boven de all-in EPEX-prijs plus dit percentage (t.o.v. EPEX). Nooit onder € 0,00. |
+| Pauze boven (EPEX-dag) | `number.bevcc_pauze_boven_epex_dag` | 80 % | Pauze boven deze plek tussen de goedkoopste (0 %) en de duurste (100 %) EPEX-kwartierprijs van vandaag (t.o.v. EPEX-dag). Nooit onder de boostgrens of € 0,00. |
 | Boost bij goedkope import | `switch.bevcc_boost_bij_goedkope_import` | aan | Boost bij goedkope EMS-import aan of uit. |
 | Boost onder | `number.bevcc_boost_onder` | € 0,20 | All-in prijs waaronder een boost mag (vaste prijzen). Mag negatief zijn, tot − € 2,00: dan alleen als je betaald krijgt om af te nemen (zie [Negatieve prijzen](#negatieve-prijzen)). |
-| Boost onder t.o.v. EPEX | `number.bevcc_boost_onder_t_o_v_epex` | −20 % | Boost onder de all-in EPEX-prijs plus dit percentage (t.o.v. EPEX). |
+| Boost onder (EPEX-dag) | `number.bevcc_boost_onder_epex_dag` | 10 % | Boost onder deze plek tussen de goedkoopste en de duurste EPEX-kwartierprijs van vandaag (t.o.v. EPEX-dag). |
 | Boost min. EMS-vermogen | `number.bevcc_boost_min_ems_vermogen` | 2 kW | Netafname (zonder de auto) die nodig is om een boost te starten. Een boost stopt als de netafname (met de auto) 1 kW onder deze waarde zakt. Een boost bij export start pas als het net (met de auto) minstens deze waarde terugkrijgt. |
 | Accu-ondergrens | `number.bevcc_accu_ondergrens` | 50 % | Geen boost onder deze laadtoestand; een lopende boost stopt 2 % eronder. |
 | Boost bij goedkope export | `switch.bevcc_boost_bij_goedkope_export` | uit | Boost bij export aan of uit. Zie [Boost bij export](#boost-bij-export). |
 | Boost bij export onder | `number.bevcc_boost_bij_export_onder` | € 0,30 | All-in exportprijs waarop of waaronder je de teruggeleverde stroom liever zelf gebruikt (vaste prijzen). Mag negatief zijn, tot − € 2,00. |
-| Boost bij export onder t.o.v. EPEX | `number.bevcc_boost_bij_export_onder_t_o_v_epex` | −10 % | Hetzelfde, als percentage t.o.v. de all-in EPEX-prijs (t.o.v. EPEX). |
+| Boost bij export onder (EPEX-dag) | `number.bevcc_boost_bij_export_onder_epex_dag` | 20 % | Hetzelfde voor boost bij export (t.o.v. EPEX-dag). |
 | Export negeert accu-ondergrens | `switch.bevcc_export_negeert_accu_ondergrens` | uit | Aan: een boost bij export kijkt niet naar de *Accu-ondergrens*. De auto mag de thuisaccu dan leeg laden zolang het EMS terug levert. |
 | Laadstroom bij boost | `select.bevcc_laadstroom_bij_boost` | vol vermogen | *vol vermogen*, *regelen op import/export* of *vaste laadstroom*. Zie [Laadstroom bij boost](#laadstroom-bij-boost). |
 | Vaste laadstroom | `number.bevcc_vaste_laadstroom` | 10 A | Maximale laadstroom tijdens een boost bij *vaste laadstroom*. |
@@ -550,7 +574,7 @@ Wat BEVCC daarmee doet:
 - **Aan en uit met een schakelaar.** Omdat elke grens een geldige prijs is, ook nul of
   negatief, hebben beide boosts een eigen schakelaar (*Boost bij goedkope import* en
   *Boost bij goedkope export*), in plaats van een speciale waarde die 'uit' betekent.
-- **Pauze**: *Pauze boven* blijft positief (minimaal € 0,10), en t.o.v. EPEX zakt de
+- **Pauze**: *Pauze boven* blijft positief (minimaal € 0,10), en t.o.v. de EPEX-dag zakt de
   pauzegrens niet onder € 0,00; bij een negatieve prijs pauzeert BEVCC nooit.
 
 ### Live minuutprijs in plaats van de kwartierprijs
@@ -623,7 +647,7 @@ attribuut `bron` van `sensor.bevcc_dynamische_prijs` zegt welke (`Balans` of `EP
 
 BEVCC gebruikt de dynamische prijs **alleen voor een boost**, en alleen in een kwartier met
 dynamische import zonder aFRR-sessie, bij *Boost bij* = *aFRR + dynamisch* of *aFRR +
-onbalans*:
+dynamisch + onbalans*:
 
 - **Geen pauze op de dynamische prijs.** Het dynamische volume is al ingekocht. Een pauze
   bespaart daar niets op; er gaat alleen meer naar de thuisaccu. Een pauze blijft dus de
@@ -651,8 +675,10 @@ Met **Boost bij** kies je welke EMS-import een boost mag starten:
 - **aFRR + dynamisch**: ook tijdens dynamische import, op de dynamische prijs. Die staat
   een dag vooraf vast, dus nog betrouwbaarder dan aFRR. Wel krijgt de auto stroom die het
   EMS voor de thuisaccu had ingekocht; de ondergrens van de thuisaccu blijft gelden.
-- **aFRR + onbalans**: ook als het EMS om een andere reden importeert (en dus ook bij
-  dynamische import). Die andere import wordt afgerekend tegen de onbalansprijs *Afnemen*
+- **aFRR + dynamisch + onbalans**: bij alle EMS-import, ook als het EMS om een andere reden
+  importeert. Dynamische import is ook EMS-import, dus een keuze 'aFRR + onbalans' zonder
+  dynamisch bestaat niet (tot en met versie 2.1 heette deze keuze wel zo, met hetzelfde
+  gedrag). De overige import wordt afgerekend tegen de onbalansprijs *Afnemen*
   van het kwartier, en die staat pas aan het eind vast. Een goedkope minuut kan alsnog een
   duur kwartier worden, bijvoorbeeld als TenneT later in het kwartier ook moet opregelen
   (regeltoestand 2): dan geldt voor afname de hoogste prijs. Daarom wacht BEVCC zonder
@@ -751,7 +777,7 @@ Wil je in die tijd zelf de maximale stroom veranderen, doe dat dan na de boost.
 Het Balans-EMS verkoopt soms stroom uit de thuisaccu voor een lage prijs. Dat kan BEVCC
 niet tegenhouden: het EMS is van Balans. BEVCC kan wel de auto laten laden zodra het EMS
 goedkoop terug levert, zodat je die stroom zelf gebruikt. Zet daarvoor **Boost bij export
-onder** op de prijs waarop of waaronder je dat wilt (of het percentage t.o.v. EPEX).
+onder** op de prijs waarop of waaronder je dat wilt (of het percentage t.o.v. de EPEX-dag).
 
 De grens is **all-in**, net als de pauze- en boostgrens: BEVCC rekent de kale exportprijs om
 met dezelfde formule (kaal × 1,21 + leverkosten + energiebelasting). Zolang je saldeert
@@ -850,8 +876,8 @@ Alle entiteiten horen bij het apparaat **BEVCC**.
 | `sensor.bevcc_boostprijs` | All-in prijs voor een boost: de afnameprijs, of in een kwartier met alleen dynamische import de dynamische prijs (attribuut `bron`) |
 | `sensor.bevcc_exportprijs` | All-in exportprijs voor een boost bij export (attributen `kaal` en `bron`) |
 | `sensor.bevcc_prijsbron` | Welke bron de afnameprijs nu levert |
-| `sensor.bevcc_epex_prijs` | All-in EPEX-prijs (day-ahead) van het lopende kwartier (attribuut `kaal`) |
-| `sensor.bevcc_pauzegrens`, `sensor.bevcc_boostgrens`, `sensor.bevcc_exportgrens` | De grenzen die nu gelden, all-in (attribuut `bron`: `vast`, `EPEX` of `vast (EPEX onbekend)`) |
+| `sensor.bevcc_epex_prijs` | All-in EPEX-prijs (day-ahead) van het lopende kwartier (attributen `kaal`, en `laagste_vandaag` en `hoogste_vandaag`: de goedkoopste en de duurste all-in kwartierprijs van vandaag) |
+| `sensor.bevcc_pauzegrens`, `sensor.bevcc_boostgrens`, `sensor.bevcc_exportgrens` | De grenzen die nu gelden, all-in (attribuut `bron`: `vast`, `EPEX-dag` of `vast (EPEX onbekend)`) |
 | `sensor.bevcc_tennet_onbalans` | Live onbalansprijs *Afnemen* (€/MWh); attributen `afnemen`, `invoeden`, `tijdstip` (ms sinds 1970), `tijd` (HH:MM) en `bron` (`grafiek` of `tabel`) |
 | `binary_sensor.bevcc_afrr_importsessie` | Balans meldt een aFRR-importsessie voor jouw EMS |
 | `binary_sensor.bevcc_afrr_exportsessie` | Balans meldt een aFRR-exportsessie voor jouw EMS |
@@ -927,8 +953,8 @@ terugzetten.
 
 **Er komt geen pauze.** Een pauze komt alleen als de auto echt laadt. Staat de auto
 aangesloten maar laadt hij niet, dan laat BEVCC EVCC met rust. Staat *Prijsgrenzen* op
-*t.o.v. EPEX*, kijk dan naar `sensor.bevcc_pauzegrens`: bij een hoge EPEX-prijs ligt de
-grens ook hoog.
+*t.o.v. EPEX-dag*, kijk dan naar `sensor.bevcc_pauzegrens`: die ligt bij de duurste
+kwartieren van vandaag.
 
 **Melding "modus niet overgenomen" of "terugzetten mislukt".** EVCC of de integratie
 reageerde niet. Controleer of je de modus in EVCC zelf kunt wijzigen vanuit Home
@@ -941,10 +967,12 @@ aFRR-sessie of dynamische import rekent BEVCC dan met de prijs van Balans; daarb
 BEVCC geen prijs en doet het niets. Blijft het zo, meld het dan als
 [issue](https://github.com/Freekers/BEVCC/issues).
 
-**Oranje balk "Geen EPEX-prijs voor dit kwartier".** Met *Prijsgrenzen* = *t.o.v. EPEX*
-gebruikt BEVCC dan de vaste grenzen. De EPEX-prijs komt uit de grafiekdata op de pagina
-van Tenergy: is die onbereikbaar of veranderd, dan valt hij weg. Blijft het zo, meld het
-dan als [issue](https://github.com/Freekers/BEVCC/issues).
+**Oranje balk "Niet alle EPEX-prijzen van vandaag zijn bekend".** Met *Prijsgrenzen* =
+*t.o.v. EPEX-dag* gebruikt BEVCC dan de vaste grenzen. De EPEX-prijzen komen van Tenergy
+en, zolang die de dag nog niet compleet heeft, van energy-charts. Kan Home Assistant
+`api.energy-charts.info` bereiken? Onder *Diagnose downloaden* staat bij `energy_charts`
+de laatste fout. Blijft het zo, meld het dan als
+[issue](https://github.com/Freekers/BEVCC/issues).
 
 **Wat deed BEVCC precies?** Het logboek (op de kaart, of bij `select.bevcc_evcc_modus`)
 toont elke pauze, boost en vrijgave met prijs, bron, netvermogen en thuisaccu. Voor een
@@ -971,6 +999,8 @@ logger:
 - De onbalanspagina van Tenergy wordt uitgelezen (*scraping*); een andere opmaak kan de
   live prijs en de EPEX-prijs laten wegvallen. Balans geeft alleen tijdens een aFRR-sessie
   een eigen prijs; daarbuiten heeft BEVCC zonder Tenergy geen prijs.
+- Voor de prijsgrenzen t.o.v. de EPEX-dag hangt BEVCC 's ochtends ook af van energy-charts.
+  Is die onbereikbaar, dan gelden tot het begin van de middag de vaste grenzen.
 - De minuutprijs is een voorlopige waarde. De afrekening van Balans gebruikt de definitieve
   kwartierprijs; die kan anders uitvallen (zie [Boost bij: aFRR, dynamisch of
   onbalans?](#boost-bij-afrr-dynamisch-of-onbalans)).
@@ -1028,6 +1058,8 @@ gelijk zijn.
 - De Tweakers-community rond Balans Energie, voor de uitleg over de prijsberekening en het
   uitzoeken van de API-wijzigingen.
 - [EVCC](https://evcc.io) en [ha-evcc van marq24](https://github.com/marq24/ha-evcc).
+- [energy-charts](https://energy-charts.info) van Fraunhofer ISE, voor de EPEX-prijzen van
+  de hele dag (gegevens Bundesnetzagentur | SMARD.de, CC BY 4.0).
 
 ## Licentie
 
@@ -1040,10 +1072,12 @@ BEVCC is een onafhankelijk fanproject. Het is niet officieel en niet gemaakt,
 gecontroleerd, goedgekeurd of ondersteund door Balans Energie, en is op geen enkele manier
 gelieerd aan Balans Energie. *Balans Energie* is een handelsmerk van Balans Energie; de
 naam wordt alleen gebruikt om aan te geven met welke dienst BEVCC samenwerkt. Hetzelfde
-geldt voor de namen van TenneT, Tenergy, EPEX, EVCC en andere genoemde partijen.
+geldt voor de namen van TenneT, Tenergy, EPEX, energy-charts, EVCC en andere genoemde
+partijen.
 
-BEVCC gebruikt een niet-openbare API van het Balans-dashboard en een openbare webpagina
-met onbalans- en EPEX-prijzen. Beide kunnen zonder aankondiging veranderen of verdwijnen.
+BEVCC gebruikt een niet-openbare API van het Balans-dashboard, een openbare webpagina met
+onbalans- en EPEX-prijzen en, met de prijsgrenzen t.o.v. de EPEX-dag, de openbare API van
+energy-charts. Ze kunnen alle drie zonder aankondiging veranderen of verdwijnen.
 BEVCC stuurt je laadpunt aan en kan daardoor laden pauzeren of op vol vermogen zetten.
 
 **Gebruik op eigen risico.** De makers zijn niet aansprakelijk voor schade, hogere

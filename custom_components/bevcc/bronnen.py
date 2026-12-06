@@ -1,4 +1,4 @@
-"""Bronnen van BEVCC: de Balans-API en de onbalanspagina van Tenergy.
+"""Bronnen van BEVCC: de Balans-API, de onbalanspagina van Tenergy en energy-charts.
 
 Alleen standaard-Python, geen Home Assistant: de functies hier lezen een
 antwoord en geven terug wat BEVCC nodig heeft. Tijden zijn milliseconden sinds
@@ -22,12 +22,19 @@ Balans meldt een nieuw kwartier pas een paar minuten na de start. In de eerste
 Tenergy (services.tenergy.nl/public.aspx/actualimbalanceprices): TenneT-gegevens
 per minuut. De pagina bevat grafiekdata met tijdstempels: PRICES_TAKE
 ('Afnemen'), PRICES_FEED ('Invoeden') en APX_PRICES (de EPEX day-ahead-prijs
-voor Nederland, per kwartier). Lukt dat niet, dan de tabel (tijd HH:MM).
+voor Nederland, per kwartier). Lukt dat niet, dan de tabel (tijd HH:MM). De
+grafiek loopt van ongeveer een dag terug tot zo'n 11 uur vooruit: de EPEX-prijzen
+van de hele dag van vandaag staan er pas vanaf het begin van de middag in.
+
+energy-charts (api.energy-charts.info/price, Fraunhofer ISE; gegevens
+Bundesnetzagentur | SMARD.de, CC BY 4.0): de EPEX day-ahead-prijzen per kwartier
+van een hele dag. Alleen voor de prijsgrenzen t.o.v. de EPEX-dag, als Tenergy de
+dag nog niet compleet heeft.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, time, timedelta, timezone
 import html as _html
 import json
 import re
@@ -156,6 +163,17 @@ class TenergyPrijzen:
         """De EPEX-prijs van het kwartier waarin nu valt."""
         return self.epex.get(nu - nu % KWARTIER)
 
+    def epex_dag(self, nu: int) -> tuple[float, float] | None:
+        """Laagste en hoogste EPEX-prijs van de dag (00:00-24:00 Nederlandse tijd) waarin nu
+        valt. None als minder dan 90 % van de kwartieren van die dag bekend is."""
+        dag = datetime.fromtimestamp(nu / 1000, NL).date()
+        begin = int(datetime.combine(dag, time(), NL).timestamp() * 1000)
+        eind = int(datetime.combine(dag + timedelta(days=1), time(), NL).timestamp() * 1000)
+        prijzen = [w for t, w in self.epex.items() if begin <= t < eind]
+        if not prijzen or len(prijzen) < 0.9 * (eind - begin) / KWARTIER:
+            return None
+        return min(prijzen), max(prijzen)
+
 
 _GRAFIEK = re.compile(r"data\s*=\s*(\{[\s\S]*?\})\s*;\s*serialChart\.updateChart")
 
@@ -229,6 +247,24 @@ def tenergy_prijzen(pagina: str, nu: int) -> TenergyPrijzen | None:
         return TenergyPrijzen(tabel.afnemen, tabel.invoeden, tabel.tijdstip, tabel.bron,
                               grafiek.epex if grafiek else {})
     return grafiek
+
+
+def energycharts_prijzen(data: Any) -> dict[int, float]:
+    """EPEX-prijzen per kwartier (kwartierstart in ms -> EUR/MWh) uit een antwoord van
+    energy-charts (/price). Leeg als het antwoord er anders uitziet."""
+    if not isinstance(data, dict):
+        return {}
+    tijden, prijzen = data.get("unix_seconds"), data.get("price")
+    if not isinstance(tijden, list) or not isinstance(prijzen, list) or len(tijden) != len(prijzen):
+        return {}
+    if "MWh" not in str(data.get("unit") or "EUR / MWh"):
+        return {}
+    uit: dict[int, float] = {}
+    for seconden, prijs in zip(tijden, prijzen):
+        seconden, prijs = _getal(seconden), _getal(prijs)
+        if seconden is not None and prijs is not None and int(seconden * 1000) % KWARTIER == 0:
+            uit[int(seconden * 1000)] = prijs
+    return uit
 
 
 def nu_ms(moment: datetime | None = None) -> int:

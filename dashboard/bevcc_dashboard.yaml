@@ -4,7 +4,7 @@
 # Dashboard bewerken -> Kaart toevoegen -> Handmatig -> alles hieronder plakken.
 # Werkt alleen samen met de BEVCC-integratie (custom_components/bevcc), niet meer met
 # het oude YAML-package. De grenzen hieronder zijn de grenzen die nu gelden: vaste
-# prijzen, of berekend t.o.v. de EPEX-prijs van dit kwartier.
+# prijzen, of berekend uit de goedkoopste en de duurste EPEX-kwartierprijs van vandaag.
 type: vertical-stack
 cards:
   # --- Kop: prijs, status, grenzen ---
@@ -20,6 +20,9 @@ cards:
       {% set boost = states('sensor.bevcc_boostgrens') %}
       {% set exp = states('sensor.bevcc_exportgrens') %}
       {% set bron = state_attr('sensor.bevcc_pauzegrens', 'bron') or 'vast' %}
+      {% set laag = state_attr('sensor.bevcc_epex_prijs', 'laagste_vandaag') %}
+      {% set hoog = state_attr('sensor.bevcc_epex_prijs', 'hoogste_vandaag') %}
+      {% set epex_dag = is_state('select.bevcc_prijsgrenzen', 't.o.v. EPEX-dag') %}
       {% set vast = states('number.bevcc_energiebelasting') | float(0.11085) + states('number.bevcc_leverkosten') | float(0.02) %}
       {% set vloer = states('number.bevcc_accu_ondergrens') | int(0) %}
       {% set min_kw = states('number.bevcc_boost_min_ems_vermogen') | float(2) %}
@@ -36,13 +39,15 @@ cards:
       Bron: **{{ states('sensor.bevcc_prijsbron') }}**{% if is_number(kaal) %} (kaal € {{ '%.3f' | format(kaal | float) | replace('.', ',') }}){% endif %}
       {% if is_number(epex) %} · EPEX € {{ '%.3f' | format(epex | float) | replace('.', ',') }}{% endif %}{% if is_number(balans) %} · Balans kwartierprijs € {{ '%.3f' | format(balans | float) | replace('.', ',') }}{% endif %}{% if is_number(bp) and bp != p %} · boostprijs € {{ '%.3f' | format(bp | float) | replace('.', ',') }} ({{ state_attr('sensor.bevcc_boostprijs', 'bron') }}){% endif %}{% if export_aan and is_number(ep) %} · exportprijs € {{ '%.3f' | format(ep | float) | replace('.', ',') }} ({{ state_attr('sensor.bevcc_exportprijs', 'bron') }}){% endif %}
 
-      {% if is_state('switch.bevcc_actief', 'off') %}**BEVCC staat uit.**{% else %}Grenzen: **{{ bron }}**.
+      {% if epex_dag and bron != 'EPEX-dag' and not is_state('switch.bevcc_actief', 'off') %}<ha-alert alert-type="warning">Niet alle EPEX-prijzen van vandaag zijn bekend: BEVCC gebruikt de vaste prijsgrenzen.</ha-alert>
+
+      {% endif %}{% if is_state('switch.bevcc_actief', 'off') %}**BEVCC staat uit.**{% else %}Grenzen: **{{ bron }}**{% if bron == 'EPEX-dag' and is_number(laag) and is_number(hoog) %} (EPEX vandaag {{ euro | format(laag | float) | replace('.', ',') }} tot {{ euro | format(hoog | float) | replace('.', ',') }} all-in){% endif %}.
       Pauze boven **{{ (euro | format(cap | float) | replace('.', ',')) if is_number(cap) else '?' }}**{% if is_number(cap) %} (≈ {{ ((cap | float - vast) / 1.21 * 1000) | round(0) | int }} €/MWh kaal){% endif %}, alleen terwijl de auto laadt ·
       {% if not import_aan %}boost bij goedkope import staat **uit**.
       {% else %}boost naar Snel onder **{{ (euro | format(boost | float) | replace('.', ',')) if is_number(boost) else '?' }}**{% if is_number(boost) %} (≈ {{ ((boost | float - vast) / 1.21 * 1000) | round(0) | int }} €/MWh kaal{% if boost | float < 0 %}; alleen als je betaald krijgt om af te nemen{% endif %}){% endif %}
-      {% if bij == 'aFRR + onbalans' %}als het EMS ≥ {{ min_import }} kW importeert (direct bij een aFRR-sessie of dynamische import, anders na 90 s){% else %}tijdens een {{ bronnen }} van ≥ {{ min_import }} kW{% endif %}
+      {% if bij == 'aFRR + dynamisch + onbalans' %}als het EMS ≥ {{ min_import }} kW importeert (direct bij een aFRR-sessie of dynamische import, anders na 90 s){% else %}tijdens een {{ bronnen }} van ≥ {{ min_import }} kW{% endif %}
       en de thuisaccu ≥ {{ vloer }} % is.
-      Terug naar Smart bij de grens + € 0,02 of hoger,{% if bij != 'aFRR + onbalans' %} als de {{ bronnen }} eindigt,{% endif %} als het net onder {{ door_import }} kW zakt
+      Terug naar Smart bij de grens + € 0,02 of hoger,{% if bij != 'aFRR + dynamisch + onbalans' %} als de {{ bronnen }} eindigt,{% endif %} als het net onder {{ door_import }} kW zakt
       of als de thuisaccu onder {{ vloer - 2 }} % komt{% if stroom == 'regelen op import/export' %} of 2 min lang meer dan 1 kW ontlaadt{% endif %}.{% endif %}
 
       {% if export_aan %}Boost bij export: het EMS levert ≥ {{ min_import }} kW terug uit de thuisaccu voor **{{ (euro | format(exp | float) | replace('.', ',')) if is_number(exp) else '?' }}**{% if is_number(exp) %} (≈ {{ ((exp | float - vast) / 1.21 * 1000) | round(0) | int }} €/MWh kaal){% endif %} of minder
@@ -121,18 +126,6 @@ cards:
   - type: conditional
     conditions:
       - condition: state
-        entity: select.bevcc_prijsgrenzen
-        state: t.o.v. EPEX
-      - condition: state
-        entity: sensor.bevcc_epex_prijs
-        state: unavailable
-    card:
-      type: markdown
-      content: |
-        <ha-alert alert-type="warning">Geen EPEX-prijs voor dit kwartier: BEVCC gebruikt de vaste prijsgrenzen.</ha-alert>
-  - type: conditional
-    conditions:
-      - condition: state
         entity: sensor.bevcc_afnameprijs
         state: unavailable
     card:
@@ -200,8 +193,8 @@ cards:
           - type: numeric-input
             style: buttons
       - type: tile
-        entity: number.bevcc_pauze_boven_t_o_v_epex
-        name: Pauze boven (t.o.v. EPEX)
+        entity: number.bevcc_pauze_boven_epex_dag
+        name: Pauze boven (EPEX-dag)
         features:
           - type: numeric-input
             style: buttons
@@ -220,8 +213,8 @@ cards:
           - type: numeric-input
             style: buttons
       - type: tile
-        entity: number.bevcc_boost_onder_t_o_v_epex
-        name: Boost onder (t.o.v. EPEX)
+        entity: number.bevcc_boost_onder_epex_dag
+        name: Boost onder (EPEX-dag)
         features:
           - type: numeric-input
             style: buttons
@@ -232,8 +225,8 @@ cards:
           - type: numeric-input
             style: buttons
       - type: tile
-        entity: number.bevcc_boost_bij_export_onder_t_o_v_epex
-        name: Export onder (t.o.v. EPEX)
+        entity: number.bevcc_boost_bij_export_onder_epex_dag
+        name: Export onder (EPEX-dag)
         features:
           - type: numeric-input
             style: buttons

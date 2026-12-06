@@ -7,7 +7,10 @@ import json
 
 import pytest
 
-from bronnen import NL, BalansKwartier, balans_kwartier, is_balans_antwoord, tenergy_prijzen
+from bronnen import (
+    KWARTIER, NL, BalansKwartier, TenergyPrijzen, balans_kwartier, energycharts_prijzen, is_balans_antwoord,
+    tenergy_prijzen,
+)
 from conftest import FIXTURES
 
 OUD = json.loads((FIXTURES / "balans_current_prices.json").read_text(encoding="utf-8"))
@@ -114,6 +117,53 @@ def test_tenergy_grafiek():
     assert t.epex_op(ms("12:18")) == -12.5
     assert t.epex_op(ms("12:05")) == 95.0
     assert t.epex_op(ms("12:31")) is None
+
+
+def middernacht(datum: str) -> int:
+    """00:00 Nederlandse tijd, in ms."""
+    return int(datetime.fromisoformat(f"{datum}T00:00").replace(tzinfo=NL).timestamp() * 1000)
+
+
+@pytest.mark.parametrize("datum, kwartieren", [
+    ("2026-10-17", 96),
+    ("2026-10-25", 100),  # wintertijd: een dag van 25 uur
+    ("2026-03-29", 92),   # zomertijd: een dag van 23 uur
+])
+def test_epex_dag_van_middernacht_tot_middernacht(datum, kwartieren):
+    begin = middernacht(datum)
+    epex = {begin + i * KWARTIER: float(i) for i in range(kwartieren)}
+    # Kwartieren van de dag ervoor en de dag erna tellen niet mee
+    epex[begin - KWARTIER] = -500.0
+    epex[begin + kwartieren * KWARTIER] = 900.0
+    t = TenergyPrijzen(epex=epex)
+    assert t.epex_dag(begin + 13 * 3_600_000) == (0.0, kwartieren - 1.0)
+    assert t.epex_dag(begin) == t.epex_dag(begin + kwartieren * KWARTIER - 1)
+
+
+def test_epex_dag_onvolledig():
+    begin = middernacht("2026-10-17")
+    epex = {begin + i * KWARTIER: 1.0 for i in range(86)}  # minder dan 90 % van 96
+    assert TenergyPrijzen(epex=epex).epex_dag(begin) is None
+    epex[begin + 86 * KWARTIER] = 2.0  # 87 kwartieren: genoeg
+    assert TenergyPrijzen(epex=epex).epex_dag(begin) == (1.0, 2.0)
+    assert TenergyPrijzen().epex_dag(begin) is None
+
+
+def test_energycharts_prijzen():
+    # Zoals api.energy-charts.info/price antwoordt (synthetisch): seconden en EUR/MWh
+    data = {"license_info": "CC BY 4.0", "unit": "EUR / MWh", "deprecated": False,
+            "unix_seconds": [1_792_188_000, 1_792_188_900, 1_792_189_800, 1_792_190_100],
+            "price": [95.5, None, -12, 80.0]}
+    # Een ontbrekende prijs en een tijd die niet op een kwartier valt tellen niet
+    assert energycharts_prijzen(data) == {1_792_188_000_000: 95.5, 1_792_189_800_000: -12.0}
+
+
+@pytest.mark.parametrize("data", [
+    None, [], {"unix_seconds": [1], "price": []}, {"unix_seconds": "x", "price": [1]},
+    {"unit": "EUR / kWh", "unix_seconds": [1_792_188_000], "price": [0.1]},
+])
+def test_energycharts_prijzen_onbruikbaar(data):
+    assert energycharts_prijzen(data) == {}
 
 
 def test_tenergy_grafiek_slaat_onbruikbare_punten_over():
