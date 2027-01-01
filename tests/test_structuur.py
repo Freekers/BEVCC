@@ -5,6 +5,8 @@ import ast
 import json
 import re
 
+import pytest
+
 from conftest import PAKKET, ROOT
 
 MANIFEST = json.loads((PAKKET / "manifest.json").read_text(encoding="utf-8"))
@@ -75,6 +77,17 @@ def test_geen_vaste_evcc_entiteiten():
         tekst = bestand.read_text(encoding="utf-8")
         assert not re.search(r"\b(sensor|binary_sensor|select)\.evcc_", tekst), bestand.name
         assert "alfen" not in tekst, bestand.name
+
+
+def test_dashboardkaart_werkt_als_kaart_en_als_sectie():
+    # Een sectie kent alleen type 'grid' ('vertical-stack' geeft daar "Unknown type encountered").
+    # Als kaart is een raster met één kolom hetzelfde als een verticale stapel.
+    yaml = pytest.importorskip("yaml")
+    kaart = yaml.safe_load((ROOT / "dashboard" / "bevcc_dashboard.yaml").read_text(encoding="utf-8"))
+    assert (kaart["type"], kaart["columns"], kaart["square"]) == ("grid", 1, False)
+    # In een sectie is een tegel standaard half zo breed; direct in de kaart horen ze op volle breedte
+    tegels = [k for k in kaart["cards"] if k["type"] == "tile"]
+    assert tegels and all(k["grid_options"]["columns"] == "full" for k in tegels)
 
 
 def test_geen_yaml_package_meer():

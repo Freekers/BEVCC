@@ -343,7 +343,8 @@ dan vult de thuisaccu (of het net) het verschil aan.
    BEVCC). De kaart zet de belangrijkste instellingen bovenaan en laat zien wat BEVCC doet,
    met de grenzen die nu gelden en meldingen als er iets mis is. Bewerk een dashboard →
    *Kaart toevoegen* → *Handmatig* en plak de inhoud van
-   [`dashboard/bevcc_dashboard.yaml`](dashboard/bevcc_dashboard.yaml).
+   [`dashboard/bevcc_dashboard.yaml`](dashboard/bevcc_dashboard.yaml). In een weergave met
+   secties kun je ook de YAML van een hele sectie door deze inhoud vervangen.
 
 6. **Controleren.** Op de kaart hoort een prijs te staan, en geen rode balken. Zonder kaart:
    `sensor.bevcc_afnameprijs` heeft een prijs. Na een minuut is
@@ -980,6 +981,11 @@ veranderd zijn, blijven zo. Laat Home Assistant ze na de update opnieuw maken: I
 → Apparaten en diensten → Entiteiten, selecteer de entiteiten van BEVCC en kies in het menu
 ⋮ voor het opnieuw maken van de entiteit-ID's. Ze worden dan weer `bevcc_…`, ook met het
 apparaat in de ruimte. Pas eigen automatiseringen die de ID met de ruimte gebruiken aan.
+
+**"Configuratiefout: Unknown type encountered: vertical-stack" op het dashboard.** De
+dashboardkaart van versie 2.3.0 en ouder staat dan op de plek van een sectie, en daar kent Home
+Assistant `vertical-stack` niet. Plak de kaart van versie 2.3.1 of nieuwer op dezelfde plek: die
+werkt als kaart en als sectie. Als badge werkt de kaart niet.
 
 **Entiteiten met `_2` aan het eind** (zoals `sensor.bevcc_afnameprijs_2`). Dan bestond de
 oude entiteit nog toen je BEVCC toevoegde. Verwijder de oude (Instellingen → Apparaten en
