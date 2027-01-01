@@ -62,7 +62,7 @@ alleen tijdens een boost.
 |---|---|---|---|
 | **Pauze** | auto laadt, all-in afnameprijs boven de **pauzegrens** (standaard € 0,35/kWh) | Smart of Snel → **Uit** | terug naar Smart of Snel als de prijs 2 minuten lang onder de pauzegrens − € 0,02 ligt |
 | **Boost** | het EMS laadt de thuisaccu uit het net, all-in prijs onder de **boostgrens** (standaard € 0,20/kWh), thuisaccu op of boven de *ondergrens* (standaard 50 %) | Smart → **Snel** | terug naar Smart als de goedkope import voorbij is |
-| **Boost bij export** (standaard uit) | het EMS levert stroom uit de thuisaccu terug voor een all-in prijs op of onder de **exportgrens** (standaard € 0,30/kWh), thuisaccu op of boven de *ondergrens* (of: ondergrens genegeerd) | Smart → **Snel** | terug naar Smart als de goedkope teruglevering voorbij is |
+| **Boost bij export** (standaard uit) | het EMS levert stroom uit de thuisaccu terug voor een exportprijs op of onder de **exportgrens** (standaard € 0,15/kWh), thuisaccu op of boven de *ondergrens* (of: ondergrens genegeerd) | Smart → **Snel** | terug naar Smart als de goedkope teruglevering voorbij is |
 | **Rust** | geen van beide | ongewijzigd | – |
 
 De grenzen zijn een vaste prijs of volgen de EPEX-prijzen van vandaag (zie [Prijsgrenzen](#prijsgrenzen-vast-of-tov-de-epex-dag)).
@@ -109,7 +109,7 @@ Alle beslissingen gebruiken de **all-in afnameprijs per kWh**:
 
 ```text
 all-in = kale prijs × 1,21 + leverkosten + energiebelasting
-       = kale prijs × 1,21 + € 0,02     + € 0,11085        (2026, standaardwaarden)
+       = kale prijs × 1,21 + € 0,02     + € 0,10650        (2027, standaardwaarden)
 ```
 
 De kale prijs komt per minuut uit deze bronnen, in deze volgorde:
@@ -137,9 +137,9 @@ EPEX-prijzen van vandaag zo nodig aan met die van [energy-charts](https://energy
 (zie [Prijsgrenzen](#prijsgrenzen-vast-of-tov-de-epex-dag)).
 
 **Voorbeeld.** *Afnemen* is 214,90 €/MWh = € 0,2149/kWh kaal. All-in:
-0,2149 × 1,21 + 0,02 + 0,11085 = **€ 0,391/kWh**: boven € 0,35, dus pauze als de auto
-laadt. Omgekeerd ligt de grens van € 0,35 all-in bij ongeveer 181 €/MWh kaal, en
-€ 0,20 bij ongeveer 57 €/MWh. De dashboardkaart rekent dit voor je om.
+0,2149 × 1,21 + 0,02 + 0,10650 = **€ 0,387/kWh**: boven € 0,35, dus pauze als de auto
+laadt. Omgekeerd ligt de grens van € 0,35 all-in bij ongeveer 185 €/MWh kaal, en
+€ 0,20 bij ongeveer 61 €/MWh. De dashboardkaart rekent dit voor je om.
 
 Vaste kosten per dag of jaar (vastrecht, netbeheer, heffingskorting) tellen niet mee:
 die betaal je ook als de auto niet laadt, dus ze veranderen de beslissing niet.
@@ -147,9 +147,16 @@ die betaal je ook als de auto niet laadt, dus ze veranderen de beslissing niet.
 ### Exportprijs (boost bij export)
 
 Voor een boost bij export telt wat het EMS voor teruggeleverde stroom krijgt: de
-**exportprijs** (`sensor.bevcc_exportprijs`). Ook die is **all-in**, met dezelfde formule als
-de afnameprijs, zodat je alle grenzen direct kunt vergelijken (zie [Boost bij
-export](#boost-bij-export)). De kale prijs staat in het attribuut `kaal` en komt uit:
+**exportprijs** (`sensor.bevcc_exportprijs`). Sinds 1 januari 2027 kun je niet meer salderen
+en is dat de kale prijs min de leverkosten, zonder energiebelasting en btw:
+
+```text
+exportprijs = kale prijs − leverkosten / 1,21
+            = kale prijs − € 0,0165                 (standaardwaarden)
+```
+
+Tot en met versie 2.2 rekende BEVCC de exportprijs om met de formule van de afnameprijs (zie
+[Boost bij export](#boost-bij-export)). De kale prijs staat in het attribuut `kaal` en komt uit:
 
 | Situatie | Kale exportprijs | Bron in Home Assistant |
 |---|---|---|
@@ -169,7 +176,8 @@ Met **Prijsgrenzen** (`select.bevcc_prijsgrenzen`) kies je hoe BEVCC de pauzegre
 boostgrens en de exportgrens bepaalt:
 
 - **vaste prijzen** (standaard, zoals in versie 1): *Pauze boven*, *Boost onder* en
-  *Boost bij export onder*, all-in in € per kWh.
+  *Boost bij export onder*, in € per kWh. De eerste twee zijn all-in; die voor export is wat
+  je voor teruggeleverde stroom krijgt (zie [Exportprijs](#exportprijs-boost-bij-export)).
 - **t.o.v. EPEX-dag**: een plek tussen de **goedkoopste** (0 %) en de **duurste** (100 %)
   all-in EPEX-kwartierprijs van vandaag: *Boost onder (EPEX-dag)* (standaard 10 %), *Boost
   bij export onder (EPEX-dag)* (standaard 20 %) en *Pauze boven (EPEX-dag)* (standaard 80 %).
@@ -186,14 +194,14 @@ grens    = goedkoopste kwartier + verschil × percentage
 ```
 
 **Voorbeeld.** Op 3 december 2026 kostte EPEX tussen 206 en 930 €/MWh kaal, all-in
-(kaal × 1,21 + 0,02 + 0,11085) **€ 0,380** tot **€ 1,256**: een verschil van € 0,876. Met de
-standaardwaarden:
+(met de tarieven van 2027: kaal × 1,21 + 0,02 + 0,10650) **€ 0,375** tot **€ 1,251**: een
+verschil van € 0,876. Met de standaardwaarden:
 
-| Grens | Percentage | Grens all-in |
-|---|---|---|
-| Boostgrens | 10 % | € 0,467 |
-| Exportgrens | 20 % | € 0,555 |
-| Pauzegrens | 80 % | € 1,080 |
+| Grens | Percentage | Kale prijs | Grens |
+|---|---|---|---|
+| Boostgrens | 10 % | 278 €/MWh | € 0,463 all-in |
+| Exportgrens | 20 % | 350 €/MWh | € 0,334 exportprijs |
+| Pauzegrens | 80 % | 785 €/MWh | € 1,076 all-in |
 
 - **Waarom de hele dag, en niet het lopende kwartier?** Tot en met versie 2.1 was het een
   percentage t.o.v. de EPEX-prijs van het lopende kwartier. Zo'n grens beweegt met de prijs
@@ -221,7 +229,9 @@ standaardwaarden:
   pauzeert nooit terwijl je betaald krijgt om af te nemen. Negatieve EPEX-prijzen werken
   verder gewoon: de grenzen liggen dan tussen dezelfde goedkoopste en duurste prijs.
 - **All-in of kaal** maakt voor het percentage niet uit: de plek tussen de goedkoopste en de
-  duurste prijs is hetzelfde. De grenzen zelf zijn all-in, zoals alle prijzen in BEVCC.
+  duurste prijs is hetzelfde. De boost- en pauzegrens zijn all-in; de exportgrens is berekend
+  met de formule van de [exportprijs](#exportprijs-boost-bij-export), zonder energiebelasting
+  en btw.
 - **Geen EPEX-prijzen?** Kent BEVCC (via Tenergy en energy-charts samen) minder dan 90 % van
   de kwartierprijzen van vandaag, dan
   gelden de vaste grenzen. Het attribuut `bron` van de grenssensoren zegt dan `vast (EPEX
@@ -480,13 +490,13 @@ ze op alfabetische volgorde; op de dashboardkaart en hieronder staan *Boost bij*
 | Boost min. EMS-vermogen | `number.bevcc_boost_min_ems_vermogen` | 2 kW | Netafname (zonder de auto) die nodig is om een boost te starten. Een boost stopt als de netafname (met de auto) 1 kW onder deze waarde zakt. Een boost bij export start pas als het net (met de auto) minstens deze waarde terugkrijgt. |
 | Accu-ondergrens | `number.bevcc_accu_ondergrens` | 50 % | Geen boost onder deze laadtoestand; een lopende boost stopt 2 % eronder. |
 | Boost bij goedkope export | `switch.bevcc_boost_bij_goedkope_export` | uit | Boost bij export aan of uit. Zie [Boost bij export](#boost-bij-export). |
-| Boost bij export onder | `number.bevcc_boost_bij_export_onder` | € 0,30 | All-in exportprijs waarop of waaronder je de teruggeleverde stroom liever zelf gebruikt (vaste prijzen). Mag negatief zijn, tot − € 2,00. |
+| Boost bij export onder | `number.bevcc_boost_bij_export_onder` | € 0,15 | Exportprijs (wat je voor teruggeleverde stroom krijgt, zonder btw) waarop of waaronder je die stroom liever zelf gebruikt (vaste prijzen). Mag negatief zijn, tot − € 2,00. |
 | Boost bij export onder (EPEX-dag) | `number.bevcc_boost_bij_export_onder_epex_dag` | 20 % | Hetzelfde voor boost bij export (t.o.v. EPEX-dag). |
 | Export negeert accu-ondergrens | `switch.bevcc_export_negeert_accu_ondergrens` | uit | Aan: een boost bij export kijkt niet naar de *Accu-ondergrens*. De auto mag de thuisaccu dan leeg laden zolang het EMS terug levert. |
 | Laadstroom bij boost | `select.bevcc_laadstroom_bij_boost` | vol vermogen | *vol vermogen*, *regelen op import/export* of *vaste laadstroom*. Zie [Laadstroom bij boost](#laadstroom-bij-boost). |
 | Vaste laadstroom | `number.bevcc_vaste_laadstroom` | 10 A | Maximale laadstroom tijdens een boost bij *vaste laadstroom*. |
-| Energiebelasting | `number.bevcc_energiebelasting` | € 0,11085 | Per kWh incl. btw, 2026, eerste schijf. **Elk jaar per 1 januari bijwerken.** |
-| Leverkosten | `number.bevcc_leverkosten` | € 0,02 | Opslag van Balans per kWh incl. btw. |
+| Energiebelasting | `number.bevcc_energiebelasting` | € 0,10650 | Per kWh incl. btw, 2027, eerste schijf (€ 0,08802 zonder btw). Staat hier nog de standaard van 2026 (€ 0,11085), dan maakt BEVCC er bij de update € 0,10650 van; een eigen bedrag blijft staan. **Elk jaar per 1 januari controleren.** |
+| Leverkosten | `number.bevcc_leverkosten` | € 0,02 | Opslag van Balans per kWh incl. btw, in 2027 gelijk gebleven. Geldt bij afname en bij teruglevering. |
 
 Op de dashboardkaart staan de vaste grenzen en de percentages allebei. De kop toont de
 grenzen die nu gelden, met hun bron (vast of EPEX) en omgerekend naar de kale prijs.
@@ -571,8 +581,8 @@ gewoon dynamisch contract:
   op het net, en precies wanneer het EMS goedkoop importeert) zakt die vaak veel verder,
   tot honderden en soms duizenden euro's per MWh onder nul.
 
-De **all-in** prijs komt pas onder nul als de kale prijs onder ongeveer −108 €/MWh zakt
-(met de standaardwaarden: (0 − 0,02 − 0,11085) / 1,21). Energiebelasting en leverkosten
+De **all-in** prijs komt pas onder nul als de kale prijs onder ongeveer −105 €/MWh zakt
+(met de standaardwaarden: (0 − 0,02 − 0,10650) / 1,21). Energiebelasting en leverkosten
 betaal je ook bij een negatieve prijs. Op de day-aheadmarkt gebeurde dat in 2026 maar zo'n
 12 uur; bij onbalansprijzen veel vaker.
 
@@ -581,7 +591,7 @@ Wat BEVCC daarmee doet:
 - **Alle prijzen mogen negatief zijn.** De bronnen (Balans-API, Tenergy) en de berekening
   van de all-in prijs werken met negatieve getallen. De tabel van Tenergy wordt ook gelezen
   als een negatieve prijs met een typografisch minteken (−) staat.
-- **Boostgrenzen mogen negatief zijn**, tot − € 2,00 all-in (ongeveer −1.760 €/MWh kaal).
+- **Boostgrenzen mogen negatief zijn**, tot − € 2,00 (bij import ongeveer −1.760 €/MWh kaal).
   Zet je *Boost onder* op bijvoorbeeld − € 0,05, dan boost BEVCC alleen als je echt
   betaald krijgt om af te nemen. Met een positieve grens boost BEVCC natuurlijk ook bij
   elke negatieve prijs.
@@ -610,6 +620,11 @@ Een TenneT-prijs die **verouderd** is, telt als niet beschikbaar: is de nieuwste
 de pagina meer dan 10 minuten oud (normaal loopt hij ongeveer 2 minuten achter), dan
 rekent BEVCC er niet meer mee. Zo beslist BEVCC niet op een prijs van een kwartier geleden
 als de pagina blijft hangen.
+
+Een **onmogelijke** prijs telt ook niet. Op 7 december 2026 gaf Tenergy even een onzinnig hoog
+getal door; BEVCC zou daarop pauzeren. Een prijs boven 15.000 €/MWh (of onder −15.000), de
+Europese prijsgrens voor balanceringsenergie, slaat BEVCC daarom over: dan geldt de laatste
+gewone minuut, zolang die niet verouderd is.
 
 BEVCC leest de pagina van Tenergy op twee manieren. Eerst de grafiekdata die op de pagina
 staat: minuutwaarden voor *Afnemen* en *Invoeden* met een echt tijdstip, ongeveer anderhalve
@@ -794,20 +809,36 @@ niet tegenhouden: het EMS is van Balans. BEVCC kan wel de auto laten laden zodra
 goedkoop terug levert, zodat je die stroom zelf gebruikt. Zet daarvoor **Boost bij export
 onder** op de prijs waarop of waaronder je dat wilt (of het percentage t.o.v. de EPEX-dag).
 
-De grens is **all-in**, net als de pauze- en boostgrens: BEVCC rekent de kale exportprijs om
-met dezelfde formule (kaal × 1,21 + leverkosten + energiebelasting). Zolang je saldeert
-(tot en met 2026, en zolang je over het jaar meer afneemt dan teruglevert), is een
-teruggeleverde kWh ook ongeveer zoveel waard: hij bespaart de energiebelasting en btw op
-een kWh die je afneemt. Of de leverkosten van € 0,02 bij teruglevering meetellen, hangt af
-van Balans.
+De grens is **wat je voor een teruggeleverde kWh krijgt**: sinds 1 januari 2027 de kale prijs
+min € 0,0165 leverkosten. Het salderen is gestopt, dus energiebelasting en btw tellen niet meer
+mee (tot en met versie 2.2 wel, met dezelfde formule als de afnameprijs). Een kWh die je later
+afneemt kost die belasting wel: zelf gebruiken loont daarom al bij een hogere exportprijs dan
+in 2026.
 
-**Voorbeeld.** Wil je de auto laten laden zodra het EMS teruglevert voor € 0,40 all-in of
-minder, zet *Boost bij export onder* dan op € 0,40 (≈ 222 €/MWh kaal). Zet *Pauze boven*
-dan ook op minstens € 0,40, anders gaat daarboven de pauze voor (zie hieronder).
+**Kom je van versie 2.2 of ouder?** Je ingestelde grens blijft staan, maar betekent nu iets
+anders. € 0,30 was ongeveer 140 €/MWh kaal en is nu ongeveer 317 €/MWh. Wil je dezelfde kale
+prijs als eerst, zet de grens dan lager:
 
-Vanaf 1 januari 2027 stopt het salderen. Een teruggeleverde kWh is dan ongeveer alleen de
-kale prijs waard, terwijl de exportprijs van BEVCC nog leverkosten en energiebelasting
-bevat. Zelf gebruiken loont dan al bij een hogere exportprijs: zet de grens dan hoger.
+| Grens tot en met 2.2 | Kaal | Zelfde kale prijs vanaf 2.3 |
+|---|---|---|
+| € 0,20 | 57 €/MWh | € 0,04 |
+| € 0,30 | 140 €/MWh | € 0,12 |
+| € 0,40 | 222 €/MWh | € 0,21 |
+
+*Boost bij export onder (EPEX-dag)* hoef je niet aan te passen: dat is een plek in de dag, en
+die blijft hetzelfde.
+
+**Voorbeeld.** Wil je de auto laten laden zodra het EMS teruglevert voor € 0,20 of minder, zet
+*Boost bij export onder* dan op € 0,20 (≈ 217 €/MWh kaal). Afnemen kost bij diezelfde kale prijs
+€ 0,389 all-in. Zet *Pauze boven* dus op minstens € 0,39, anders gaat de pauze voor (zie
+hieronder).
+
+**Teruggave van energiebelasting.** Over stroom uit het net die via de thuisaccu weer wordt
+teruggeleverd, geeft Balans de energiebelasting terug (beoogd vanaf 1 januari 2027, zie
+[balansenergie.nl](https://balansenergie.nl)). Zo'n kWh levert dan ongeveer € 0,11 meer op dan
+de exportprijs van BEVCC. BEVCC ziet niet of de stroom in de accu van het net of van je
+zonnepanelen kwam, en telt dit niet mee. Laadt je accu vooral uit het net, zet de grens dan
+ongeveer € 0,11 lager.
 
 Een boost bij export start als het net minstens *Boost min. EMS-vermogen* terugkrijgt uit de
 thuisaccu (de thuisaccu ontlaadt met meer dan 500 W), bij een aFRR-exportsessie direct
@@ -843,8 +874,11 @@ jouw EMS doet.
 
 Let op:
 
-- Een prijspiek gaat ook hier voor: ligt de afnameprijs boven de pauzegrens terwijl de auto
-  laadt, dan pauzeert BEVCC. Zet de exportgrens daarom niet hoger dan de pauzegrens.
+- Een prijspiek gaat ook hier voor: ligt de afnameprijs boven de pauzegrens, dan start er geen
+  boost, en laadt de auto, dan pauzeert BEVCC. Bij dezelfde kale prijs is de afnameprijs
+  ongeveer de exportprijs × 1,21 + € 0,15. Met *Pauze boven* op € 0,35 boost BEVCC dus tot een
+  exportprijs van ongeveer € 0,17, ook als de exportgrens hoger staat. De dashboardkaart
+  waarschuwt daarvoor.
 - Tijdens een aFRR-exportsessie kan de opregelprijs binnen het kwartier alleen nog
   **stijgen**. Een lage minuutprijs kan dus aan het eind van het kwartier hoger uitvallen,
   en dan heeft de auto stroom gebruikt die meer waard was.
@@ -891,10 +925,10 @@ ook als je het apparaat aan een ruimte toewijst; de dashboardkaart rekent daarop
 |---|---|
 | `sensor.bevcc_afnameprijs` | All-in afnameprijs voor een pauze en op het dashboard (attributen `kaal`: kale prijs in €/kWh, en `bron`) |
 | `sensor.bevcc_boostprijs` | All-in prijs voor een boost: de afnameprijs, of in een kwartier met alleen dynamische import de dynamische prijs (attribuut `bron`) |
-| `sensor.bevcc_exportprijs` | All-in exportprijs voor een boost bij export (attributen `kaal` en `bron`) |
+| `sensor.bevcc_exportprijs` | Wat een teruggeleverde kWh oplevert: kaal min leverkosten, zonder energiebelasting en btw (attributen `kaal` en `bron`) |
 | `sensor.bevcc_prijsbron` | Welke bron de afnameprijs nu levert |
 | `sensor.bevcc_epex_prijs` | All-in EPEX-prijs (day-ahead) van het lopende kwartier (attributen `kaal`, en `laagste_vandaag` en `hoogste_vandaag`: de goedkoopste en de duurste all-in kwartierprijs van vandaag) |
-| `sensor.bevcc_pauzegrens`, `sensor.bevcc_boostgrens`, `sensor.bevcc_exportgrens` | De grenzen die nu gelden, all-in (attribuut `bron`: `vast`, `EPEX-dag` of `vast (EPEX onbekend)`) |
+| `sensor.bevcc_pauzegrens`, `sensor.bevcc_boostgrens`, `sensor.bevcc_exportgrens` | De grenzen die nu gelden; pauze- en boostgrens all-in, exportgrens zoals de exportprijs (attribuut `bron`: `vast`, `EPEX-dag` of `vast (EPEX onbekend)`) |
 | `sensor.bevcc_tennet_onbalans` | Live onbalansprijs *Afnemen* (€/MWh); attributen `afnemen`, `invoeden`, `tijdstip` (ms sinds 1970), `tijd` (HH:MM) en `bron` (`grafiek` of `tabel`) |
 | `binary_sensor.bevcc_afrr_importsessie` | Balans meldt een aFRR-importsessie voor jouw EMS |
 | `binary_sensor.bevcc_afrr_exportsessie` | Balans meldt een aFRR-exportsessie voor jouw EMS |
@@ -962,7 +996,7 @@ minuten geleden, of EVCC staat niet op Smart.
 
 **Er komt geen boost bij export.** Kijk in de geschiedenis naar *Goedkope export* en naar
 de exportprijs en de bron. Veelvoorkomende oorzaken: *Boost bij goedkope export* staat uit,
-de prijs ligt boven de exportgrens, de pauze gaat voor (de exportgrens ligt boven de
+de prijs ligt boven de exportgrens, de pauze gaat voor (de afnameprijs ligt boven de
 pauzegrens), de teruglevering is kleiner dan *Boost min. EMS-vermogen* of komt van
 zonnepanelen (de thuisaccu ontlaadt dan niet), de thuisaccu zit onder de ondergrens, het
 is een dynamisch exportplan, of EVCC staat niet op Smart.
@@ -1040,7 +1074,12 @@ logger:
   de auto de hele omvormer, dan stopt de boost na 2 minuten (zie [Boost bij
   export](#boost-bij-export)). Een dynamisch exportplan heeft in de API geen prijs; BEVCC
   boost dan niet bij export.
-- De energiebelasting is die van de eerste schijf (tot 10.000 kWh per jaar).
+- De energiebelasting is die van de eerste schijf (tot 10.000 kWh per jaar). Zonder salderen
+  telt alle afname mee, ook die voor de handel met de thuisaccu. Kom je daarboven, dan betaal je
+  over de rest minder: in 2027 € 0,08206 per kWh incl. btw. Vul dat dan zelf in bij
+  *Energiebelasting*.
+- De teruggave van energiebelasting over stroom die via de thuisaccu weer wordt teruggeleverd,
+  zit niet in de exportprijs (zie [Boost bij export](#boost-bij-export)).
 - Je instellingen uit versie 1 gaan alleen vanzelf mee als je BEVCC binnen 7 dagen na het
   verwijderen van het package toevoegt.
 - Getest met één opstelling: EVCC met een Alfen-laadpaal en een thuisbatterij met het
@@ -1070,6 +1109,12 @@ toont het). De bron is [`docs/icoon.svg`](docs/icoon.svg).
 
 Bijdragen zijn welkom via issues en pull requests. Plak daarbij nooit je wachtwoord, je
 cookie of ruwe API-antwoorden met accountgegevens.
+
+Een nieuw jaar: zet de nieuwe energiebelasting in `Instellingen`
+([`logica.py`](custom_components/bevcc/logica.py)) en voeg de oude standaardwaarde toe aan
+`verlopen` ([`number.py`](custom_components/bevcc/number.py)), zodat bestaande installaties
+vanzelf meegaan. Pas ook de terugvalwaarde op de dashboardkaart en de voorbeelden in deze README
+aan.
 
 Een nieuwe versie uitbrengen: verhoog de versie in
 [`manifest.json`](custom_components/bevcc/manifest.json) en `VERSIE` in

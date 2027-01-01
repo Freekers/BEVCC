@@ -23,7 +23,8 @@ cards:
       {% set laag = state_attr('sensor.bevcc_epex_prijs', 'laagste_vandaag') %}
       {% set hoog = state_attr('sensor.bevcc_epex_prijs', 'hoogste_vandaag') %}
       {% set epex_dag = is_state('select.bevcc_prijsgrenzen', 't.o.v. EPEX-dag') %}
-      {% set vast = states('number.bevcc_energiebelasting') | float(0.11085) + states('number.bevcc_leverkosten') | float(0.02) %}
+      {% set lever = states('number.bevcc_leverkosten') | float(0.02) %}
+      {% set vast = states('number.bevcc_energiebelasting') | float(0.1065) + lever %}
       {% set vloer = states('number.bevcc_accu_ondergrens') | int(0) %}
       {% set min_kw = states('number.bevcc_boost_min_ems_vermogen') | float(2) %}
       {% set min_import = '%g' | format(min_kw) | replace('.', ',') %}
@@ -50,10 +51,10 @@ cards:
       Terug naar Smart bij de grens + € 0,02 of hoger,{% if bij != 'aFRR + dynamisch + onbalans' %} als de {{ bronnen }} eindigt,{% endif %} als het net onder {{ door_import }} kW zakt
       of als de thuisaccu onder {{ vloer - 2 }} % komt{% if stroom == 'regelen op import/export' %} of 2 min lang meer dan 1 kW ontlaadt{% endif %}.{% endif %}
 
-      {% if export_aan %}Boost bij export: het EMS levert ≥ {{ min_import }} kW terug uit de thuisaccu voor **{{ (euro | format(exp | float) | replace('.', ',')) if is_number(exp) else '?' }}**{% if is_number(exp) %} (≈ {{ ((exp | float - vast) / 1.21 * 1000) | round(0) | int }} €/MWh kaal){% endif %} of minder
+      {% if export_aan %}Boost bij export: het EMS levert ≥ {{ min_import }} kW terug uit de thuisaccu voor **{{ (euro | format(exp | float) | replace('.', ',')) if is_number(exp) else '?' }}**{% if is_number(exp) %} (≈ {{ ((exp | float + lever / 1.21) * 1000) | round(0) | int }} €/MWh kaal){% endif %} of minder
       (direct bij een aFRR-exportsessie, anders na 90 s){% if negeer %}, ook onder de accu-ondergrens{% else %} en de thuisaccu is ≥ {{ vloer }} %{% endif %}.
-      Terug naar Smart boven de grens + € 0,02, als het net minder dan 0,2 kW terugkrijgt{% if not negeer %} of als de thuisaccu onder {{ vloer - 2 }} % komt{% endif %}.{% if is_number(exp) and is_number(cap) and exp | float > cap | float %}
-      Let op: boven de pauzegrens gaat de pauze voor, als de auto laadt.{% endif %}
+      Terug naar Smart boven de grens + € 0,02, als het net minder dan 0,2 kW terugkrijgt{% if not negeer %} of als de thuisaccu onder {{ vloer - 2 }} % komt{% endif %}.{% if is_number(exp) and is_number(cap) and exp | float > (cap | float - vast - lever) / 1.21 %}
+      Let op: boven een exportprijs van ongeveer {{ euro | format((cap | float - vast - lever) / 1.21) | replace('.', ',') }} ligt de afnameprijs boven de pauzegrens; dan boost BEVCC niet.{% endif %}
       {% else %}Boost bij export staat **uit**.{% endif %}
       Laadstroom bij boost: **{{ stroom }}**{% if stroom == 'vaste laadstroom' %} ({{ states('number.bevcc_vaste_laadstroom') | int(0) }} A){% endif %}.{% endif %}
 
@@ -265,7 +266,7 @@ cards:
       - entity: sensor.bevcc_boostprijs
         name: Boostprijs all-in
       - entity: sensor.bevcc_exportprijs
-        name: Exportprijs all-in
+        name: Exportprijs (zonder btw)
       - entity: sensor.bevcc_pauzegrens
         name: Pauzegrens
       - entity: sensor.bevcc_boostgrens

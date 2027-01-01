@@ -2,7 +2,8 @@
 
 Alleen standaard-Python, geen Home Assistant. Tijden in milliseconden sinds
 1970, vermogens in watt (net + = afname, thuisaccu + = ontladen), prijzen in
-EUR/kWh. All-in = kaal x 1,21 + leverkosten + energiebelasting.
+EUR/kWh. All-in (afname) = kaal x 1,21 + leverkosten + energiebelasting. Een teruggeleverde
+kWh levert sinds 2027 (einde van het salderen) kaal - leverkosten zonder btw op.
 
 Pauze  (EVCC-modus Uit): all-in afnameprijs boven de pauzegrens, terwijl de
        auto laadt.
@@ -23,6 +24,7 @@ try:
 except ImportError:  # los geladen in de tests
     from bronnen import KWARTIER, BalansKwartier, TenergyPrijzen  # type: ignore[no-redef]
 
+BTW = 1.21
 SECONDE = 1000
 MINUUT = 60 * SECONDE
 
@@ -63,7 +65,7 @@ class Instellingen:
     prijsgrenzen: str = GRENZEN_VAST
     pauze_boven: float = 0.35
     boost_onder: float = 0.20
-    export_onder: float = 0.30
+    export_onder: float = 0.15
     # EPEX-dag: plek tussen de goedkoopste (0 %) en de duurste (100 %) kwartierprijs van vandaag
     pauze_dag: float = 80.0
     boost_dag: float = 10.0
@@ -74,8 +76,8 @@ class Instellingen:
     negeer_ondergrens: bool = False
     min_vermogen: float = 2.0  # kW
     accu_ondergrens: float = 50.0
-    energiebelasting: float = 0.11085
-    leverkosten: float = 0.02
+    energiebelasting: float = 0.1065  # incl. btw, 2027, eerste schijf (0,08802 zonder btw)
+    leverkosten: float = 0.02  # incl. btw
     laadstroom: str = STROOM_VOL
     vaste_stroom: float = 10.0  # A
 
@@ -119,7 +121,13 @@ class Metingen:
 
 
 def allin(kaal: float, inst: Instellingen) -> float:
-    return round(kaal * 1.21 + inst.leverkosten + inst.energiebelasting, 5)
+    """Wat een afgenomen kWh kost."""
+    return round(kaal * BTW + inst.leverkosten + inst.energiebelasting, 5)
+
+
+def allin_export(kaal: float, inst: Instellingen) -> float:
+    """Wat een teruggeleverde kWh oplevert: sinds 2027 zonder energiebelasting en btw."""
+    return round(kaal - inst.leverkosten / BTW, 5)
 
 
 def tenergy_actueel(tenergy: TenergyPrijzen | None, nu: int) -> bool:
@@ -226,12 +234,13 @@ def bereken_prijzen(balans: BalansKwartier | None, tenergy: TenergyPrijzen | Non
         export_kaal, export_bron = b.onbalans_export, "Balans kwartierprijs export"
     if export_kaal is None and not b.dynamische_export:
         export_bron = "onbekend"
-    exportprijs = allin(export_kaal, inst) if export_kaal is not None else None
+    exportprijs = allin_export(export_kaal, inst) if export_kaal is not None else None
 
     # Grenzen
     if inst.prijsgrenzen == GRENZEN_EPEX and laagste is not None and hoogste is not None:
         boostgrens = _grens(laagste, hoogste, inst.boost_dag)
-        exportgrens = _grens(laagste, hoogste, inst.export_dag)
+        # De exportgrens met dezelfde formule als de exportprijs: zelfde plek in de dag
+        exportgrens = _grens(allin_export(dag[0] / 1000, inst), allin_export(dag[1] / 1000, inst), inst.export_dag)
         # De pauzegrens nooit onder de boostgrens (anders willen pauze en boost bij dezelfde
         # prijs), en nooit pauzeren terwijl je betaald krijgt om af te nemen
         pauzegrens = max(_grens(laagste, hoogste, inst.pauze_dag), boostgrens, 0.0)
@@ -365,7 +374,8 @@ class Voorwaarden:
             doel = GEEN
         elif (piek or houd_pauze) and (m.laadt or status == PAUZE):
             doel = PAUZE
-        elif goedkope_import or goedkope_export:
+        elif (goedkope_import or goedkope_export) and not (piek and status == RUST):
+            # Niet starten tijdens een prijspiek: zodra de auto laadt, neemt de pauze het meteen over
             doel = BOOST
         else:
             doel = GEEN

@@ -24,7 +24,8 @@ per minuut. De pagina bevat grafiekdata met tijdstempels: PRICES_TAKE
 ('Afnemen'), PRICES_FEED ('Invoeden') en APX_PRICES (de EPEX day-ahead-prijs
 voor Nederland, per kwartier). Lukt dat niet, dan de tabel (tijd HH:MM). De
 grafiek loopt van ongeveer een dag terug tot zo'n 11 uur vooruit: de EPEX-prijzen
-van de hele dag van vandaag staan er pas vanaf het begin van de middag in.
+van de hele dag van vandaag staan er pas vanaf het begin van de middag in. Een
+onmogelijke prijs (zoals op 7 december 2026 even doorkwam) telt niet.
 
 energy-charts (api.energy-charts.info/price, Fraunhofer ISE; gegevens
 Bundesnetzagentur | SMARD.de, CC BY 4.0): de EPEX day-ahead-prijzen per kwartier
@@ -45,6 +46,8 @@ KWARTIER = 900_000
 MINUUT = 60_000
 OVERLOOP = 300_000
 NL = ZoneInfo("Europe/Amsterdam")
+# Europese technische prijsgrens voor balanceringsenergie (EUR/MWh); daarboven bestaat geen prijs
+PRIJS_GRENS = 15_000
 
 
 def _getal(waarde: Any) -> float | None:
@@ -175,6 +178,11 @@ class TenergyPrijzen:
         return min(prijzen), max(prijzen)
 
 
+def _bestaat(prijs: float) -> bool:
+    """Kan deze prijs (EUR/MWh) bestaan? Anders is het een storing bij Tenergy (ook NaN)."""
+    return abs(prijs) <= PRIJS_GRENS
+
+
 _GRAFIEK = re.compile(r"data\s*=\s*(\{[\s\S]*?\})\s*;\s*serialChart\.updateChart")
 
 
@@ -185,7 +193,7 @@ def _reeks(grafiek: dict, naam: str) -> dict[int, float]:
             for punt in serie.get("Data") or []:
                 waarde = _getal(punt.get("Value")) if isinstance(punt, dict) else None
                 tijd = re.search(r"-?\d+", str(punt.get("Key"))) if isinstance(punt, dict) else None
-                if waarde is not None and tijd is not None:
+                if waarde is not None and _bestaat(waarde) and tijd is not None:
                     uit[int(tijd.group())] = waarde
             return uit
     return {}
@@ -232,8 +240,10 @@ def _uit_tabel(pagina: str, nu: int) -> TenergyPrijzen | None:
             moment = nu_nl.replace(hour=uur, minute=minuut, second=0, microsecond=0)
             if moment > nu_nl + timedelta(minutes=5):
                 moment -= timedelta(days=1)
-            getal = lambda s: float(s.replace(".", "").replace(",", "."))  # noqa: E731 - 1.234,56
-            return TenergyPrijzen(getal(cellen[-1]), getal(cellen[-2]), int(moment.timestamp() * 1000), "tabel")
+            # 1.234,56 -> 1234.56
+            afnemen, invoeden = (float(c.replace(".", "").replace(",", ".")) for c in (cellen[-1], cellen[-2]))
+            if _bestaat(afnemen) and _bestaat(invoeden):
+                return TenergyPrijzen(afnemen, invoeden, int(moment.timestamp() * 1000), "tabel")
     return None
 
 

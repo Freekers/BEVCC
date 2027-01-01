@@ -11,7 +11,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN
+from .const import DOMAIN, LOGGER
 from .controller import Bevcc
 from .entity import BevccEntiteit, oude_waarde
 from .logica import Instellingen
@@ -36,6 +36,7 @@ class Getal:
     icoon: str
     oud: str | None = None  # helper uit de YAML-versie
     omzetten: Callable[[float], float | None] | None = None
+    verlopen: tuple[float, ...] = ()  # standaardwaarden van eerdere jaren: worden de huidige
 
 
 GETALLEN: list[Getal] = [
@@ -53,7 +54,7 @@ GETALLEN: list[Getal] = [
     Getal("accu_ondergrens", "Accu-ondergrens", 0, 100, 1, PERCENTAGE, "mdi:home-battery-outline",
           "input_number.bevcc_accu_ondergrens"),
     Getal("energiebelasting", "Energiebelasting", 0, 0.5, 0.00001, EUR_KWH, "mdi:bank",
-          "input_number.bevcc_energiebelasting"),
+          "input_number.bevcc_energiebelasting", verlopen=(0.11085,)),  # 2026
     Getal("leverkosten", "Leverkosten", 0, 0.1, 0.001, EUR_KWH, "mdi:cash-plus", "input_number.bevcc_leverkosten"),
     Getal("vaste_stroom", "Vaste laadstroom", 1, 64, 1, UnitOfElectricCurrent.AMPERE, "mdi:current-ac"),
 ]
@@ -99,6 +100,9 @@ class BevccGetal(BevccEntiteit, RestoreNumber):
                 waarde = None
             if waarde is not None and not self.g.minimum <= waarde <= self.g.maximum:
                 waarde = None
+        if waarde is not None and any(abs(waarde - v) < 0.000005 for v in self.g.verlopen):
+            LOGGER.info("%s bijgewerkt van %s naar %s", self.g.naam, waarde, self._attr_native_value)
+            waarde = None
         if waarde is not None:
             self._attr_native_value = waarde
         self.bevcc.instelling(self.g.sleutel, self._attr_native_value)

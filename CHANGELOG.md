@@ -5,6 +5,43 @@ Alle noemenswaardige wijzigingen in BEVCC. Versies volgen
 (2.0.0) betekent dat je iets moet aanpassen (bijvoorbeeld je installatie of je
 dashboard); dat staat dan bij die versie.
 
+## [2.3.0] - 2027-01-01
+
+De tarieven en regels van 2027. **Gebruik je *Boost bij goedkope export* met vaste prijzen,
+controleer dan je grens:** hij betekent nu iets anders (zie hieronder).
+
+### Gewijzigd
+
+- **Energiebelasting 2027: € 0,10650** per kWh incl. btw (€ 0,08802 zonder btw, eerste schijf;
+  was € 0,11085). Dit gaat vanzelf: staat er nog de standaardwaarde van 2026, dan wordt die
+  bijgewerkt. Heb je zelf een ander bedrag ingevuld, dan blijft dat staan.
+- **Leverkosten: blijven € 0,02** per kWh incl. btw. Balans noemt dat bedrag nog steeds.
+- **Exportprijs zonder energiebelasting en btw.** Het salderen is op 1 januari 2027 gestopt. De
+  exportprijs (`sensor.bevcc_exportprijs`) is nu wat je voor een teruggeleverde kWh krijgt: de
+  kale prijs min € 0,0165 leverkosten (was: dezelfde formule als de afnameprijs).
+  - *Boost bij export onder* vergelijkt met die nieuwe prijs. Je ingestelde grens blijft staan,
+    maar ligt daardoor bij een hogere kale prijs: € 0,30 was ongeveer 140 €/MWh en is nu
+    ongeveer 317 €/MWh. Zie de omrekentabel bij
+    [Boost bij export](README.md#boost-bij-export).
+  - De standaardwaarde voor nieuwe installaties is € 0,15 (was € 0,30).
+  - Met *t.o.v. EPEX-dag* verandert er niets: de exportgrens rekent met dezelfde formule mee en
+    blijft op dezelfde plek in de dag.
+- Dashboardkaart: rekent de exportgrens om met de nieuwe formule, en waarschuwt vanaf welke
+  exportprijs de pauze voorgaat. Plak de kaart opnieuw; de oude toont een verkeerde kale prijs
+  bij de exportgrens.
+
+### Opgelost
+
+- **Onmogelijke onbalansprijzen tellen niet.** Op 7 december 2026 gaf Tenergy even een onzinnig
+  hoog getal door; BEVCC zou daarop pauzeren. Een prijs boven 15.000 €/MWh (of onder −15.000),
+  de Europese prijsgrens, slaat BEVCC nu over. Met dank aan
+  [BEdashboard](https://github.com/DonDerOp/BEdashboard), dat dit als eerste oploste.
+- Tijdens een prijspiek start er geen boost meer. Voorheen kon BEVCC een boost starten en meteen
+  weer pauzeren zodra de auto laadde, bijvoorbeeld bij goedkope dynamische import terwijl de
+  onbalansprijs hoog was.
+- Tests: `habluetooth` vastgezet op de versie van Home Assistant; met een nieuwere startte geen
+  enkele test.
+
 ## [2.2.1] - 2026-12-06
 
 ### Opgelost

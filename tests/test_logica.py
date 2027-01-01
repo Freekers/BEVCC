@@ -11,10 +11,10 @@ from bronnen import BalansKwartier, TenergyPrijzen
 from logica import (
     AFRR_DYNAMISCH, AFRR_ONBALANS, ALLEEN_AFRR, BOOST, GEEN, GRENZEN_EPEX, HANDMATIG, MINUUT, PAUZE, RUST,
     STROOM_REGELEN, STROOM_VAST, STROOM_VOL, Context, Instellingen, Metingen, Prijzen, Toestand, Vertraagd,
-    Voorwaarden, allin, bereken_prijzen, kies_regeling, kies_sturing, laadstroom_doel, tenergy_actueel,
+    Voorwaarden, allin, allin_export, bereken_prijzen, kies_regeling, kies_sturing, laadstroom_doel, tenergy_actueel,
 )
 
-VAST = 0.02 + 0.11085
+VAST = 0.02 + 0.1065
 NU = 1_792_239_360_000  # 2026-10-17 12:16 UTC
 
 
@@ -40,8 +40,14 @@ def tenergy(afnemen=214.9, invoeden=33.7, leeftijd_min=2, epex=None, dag=None):
 # --- Prijzen --------------------------------------------------------------------
 
 def test_allin():
-    assert allin(0.2149, Instellingen()) == 0.39088
+    assert allin(0.2149, Instellingen()) == 0.38653
     assert allin(-0.1, Instellingen(energiebelasting=0.12, leverkosten=0.03)) == pytest.approx(0.029)
+
+
+def test_allin_export_zonder_btw_en_energiebelasting():
+    # Sinds 2027 (geen saldering meer): kaal min de leverkosten zonder btw (0,02 / 1,21)
+    assert allin_export(0.2149, Instellingen()) == 0.19837
+    assert allin_export(-0.1, Instellingen(energiebelasting=0.5, leverkosten=0.0242)) == pytest.approx(-0.12)
 
 
 @pytest.mark.parametrize("leeftijd, actueel", [(2, True), (10, True), (11, False), (-5, True), (-6, False)])
@@ -60,17 +66,17 @@ def prijzen(balans=None, t="standaard", **inst):
 
 def test_afnameprijs_zonder_sessie_afnemen():
     p = prijzen()
-    assert (p.afnameprijs, p.afname_kaal, p.prijsbron) == (0.39088, 0.2149, "onbalans (TenneT afnemen)")
+    assert (p.afnameprijs, p.afname_kaal, p.prijsbron) == (0.38653, 0.2149, "onbalans (TenneT afnemen)")
 
 
 def test_afnameprijs_sessie_invoeden():
     p = prijzen(BalansKwartier(afrr_importsessie=True, afrr_importprijs=0.0337))
-    assert (p.afnameprijs, p.prijsbron) == (0.17163, "aFRR-import (afregelprijs)")
+    assert (p.afnameprijs, p.prijsbron) == (0.16728, "aFRR-import (afregelprijs)")
 
 
 def test_afnameprijs_sessie_zonder_tennet_balans():
     p = prijzen(BalansKwartier(afrr_importsessie=True, afrr_importprijs=0.0337), t=None)
-    assert (p.afnameprijs, p.prijsbron) == (0.17163, "aFRR-import (Balans)")
+    assert (p.afnameprijs, p.prijsbron) == (0.16728, "aFRR-import (Balans)")
 
 
 def test_afnameprijs_verouderd_tennet_telt_niet():
@@ -127,7 +133,7 @@ def test_kwartierprijs_zoals_balans():
 def test_exportprijs():
     assert prijzen(BalansKwartier(afrr_exportsessie=True)).export_kaal == 0.2149          # Afnemen
     p = prijzen()
-    assert (p.exportprijs, p.export_kaal, p.export_bron) == (a(33.7), 0.0337, "onbalans (TenneT invoeden)")
+    assert (p.exportprijs, p.export_kaal, p.export_bron) == (0.01717, 0.0337, "onbalans (TenneT invoeden)")
     p = prijzen(BalansKwartier(afrr_exportsessie=True, afrr_exportprijs=0.27), t=None)
     assert (p.export_kaal, p.export_bron) == (0.27, "aFRR-export (Balans)")
     p = prijzen(BalansKwartier(dynamische_export=True))
@@ -141,11 +147,19 @@ def test_grenzen_vast():
 
 
 def test_grenzen_epex_dag():
-    # Goedkoopste kwartier 100 EUR/MWh = 0,25185 all-in, duurste 500 = 0,73585: verschil 0,484.
-    # Boost onder 10 %, export onder 20 %, pauze boven 80 % van dat verschil.
+    # Goedkoopste kwartier 100 EUR/MWh = 0,2475 all-in, duurste 500 = 0,7315: verschil 0,484.
+    # Boost onder 10 %, pauze boven 80 % van dat verschil. Export onder 20 % met de formule van
+    # de exportprijs: van 0,08347 tot 0,48347.
     p = prijzen(t=tenergy(epex=300.0, dag=(100.0, 500.0)), prijsgrenzen=GRENZEN_EPEX)
-    assert (p.epex_laagste, p.epex_hoogste) == (0.25185, 0.73585)
-    assert (p.boostgrens, p.exportgrens, p.pauzegrens, p.grens_bron) == (0.30025, 0.34865, 0.63905, "EPEX-dag")
+    assert (p.epex_laagste, p.epex_hoogste) == (0.2475, 0.7315)
+    assert (p.boostgrens, p.exportgrens, p.pauzegrens, p.grens_bron) == (0.2959, 0.16347, 0.6347, "EPEX-dag")
+
+
+def test_exportgrens_epex_dag_is_een_plek_in_de_dag():
+    # Een kale exportprijs op 20 % van de dag (180 EUR/MWh) ligt op de grens, erboven niet meer
+    for invoeden, goedkoop in ((179.0, True), (180.0, True), (181.0, False)):
+        p = prijzen(t=tenergy(invoeden=invoeden, dag=(100.0, 500.0)), prijsgrenzen=GRENZEN_EPEX)
+        assert (p.exportprijs <= p.exportgrens) is goedkoop
 
 
 def test_grenzen_epex_dag_hangen_niet_af_van_het_kwartier():
@@ -154,14 +168,14 @@ def test_grenzen_epex_dag_hangen_niet_af_van_het_kwartier():
     # de goedkoopste kwartieren, en de pauze bij de duurste.
     for nu_prijs in (205.6, 500.0, 929.6):
         p = prijzen(t=tenergy(epex=nu_prijs, dag=(205.6, 929.6)), prijsgrenzen=GRENZEN_EPEX)
-        assert p.boostgrens == pytest.approx(0.46722, abs=1e-5)
-        assert p.pauzegrens == pytest.approx(1.08046, abs=1e-5)
+        assert p.boostgrens == pytest.approx(0.46288, abs=1e-5)
+        assert p.pauzegrens == pytest.approx(1.07611, abs=1e-5)
 
 
 def test_grenzen_epex_dag_negatief():
-    # Goedkoopste kwartier -300 EUR/MWh = -0,23215 all-in, duurste 100 = 0,25185
+    # Goedkoopste kwartier -300 EUR/MWh = -0,2365 all-in, duurste 100 = 0,2475
     p = prijzen(t=tenergy(dag=(-300.0, 100.0)), prijsgrenzen=GRENZEN_EPEX)
-    assert (p.boostgrens, p.exportgrens, p.pauzegrens) == (-0.18375, -0.13535, 0.15505)
+    assert (p.boostgrens, p.exportgrens, p.pauzegrens) == (-0.1881, -0.23653, 0.1507)
     # Een hele dag onder nul all-in: nooit pauzeren terwijl je betaald krijgt om af te nemen
     p = prijzen(t=tenergy(dag=(-500.0, -200.0)), prijsgrenzen=GRENZEN_EPEX)
     assert p.pauzegrens == 0.0 and p.boostgrens < 0
@@ -169,7 +183,7 @@ def test_grenzen_epex_dag_negatief():
 
 def test_grenzen_epex_dag_pauze_nooit_onder_boost():
     p = prijzen(t=tenergy(dag=(100.0, 500.0)), prijsgrenzen=GRENZEN_EPEX, pauze_dag=5.0, boost_dag=30.0)
-    assert p.pauzegrens == p.boostgrens == 0.39705
+    assert p.pauzegrens == p.boostgrens == 0.3927
 
 
 def test_grenzen_epex_onbekend_valt_terug_op_vast():
@@ -177,7 +191,7 @@ def test_grenzen_epex_onbekend_valt_terug_op_vast():
     assert (p.pauzegrens, p.grens_bron) == (0.4, "vast (EPEX onbekend)")
     # Alleen het huidige kwartier is niet genoeg: de hele dag is nodig
     p = prijzen(t=tenergy(epex=100.0), prijsgrenzen=GRENZEN_EPEX, pauze_boven=0.4)
-    assert (p.pauzegrens, p.grens_bron, p.epex) == (0.4, "vast (EPEX onbekend)", 0.25185)
+    assert (p.pauzegrens, p.grens_bron, p.epex) == (0.4, "vast (EPEX onbekend)", 0.2475)
 
 
 # --- Voorwaarden -------------------------------------------------------------------
@@ -365,6 +379,10 @@ def doel(status=RUST, piek=False, gi=False, ge=False, prijs_onbekend_min=None, *
     (dict(gi=True), BOOST),
     (dict(ge=True), BOOST),
     (dict(laadt=True, piek=True, gi=True), PAUZE),             # piek gaat voor
+    (dict(piek=True, ge=True), GEEN),                          # geen boost starten tijdens een piek
+    (dict(piek=True, gi=True), GEEN),
+    (dict(status=BOOST, piek=True, ge=True), BOOST),           # loopt al, auto laadt niet
+    (dict(status=HANDMATIG, piek=True, ge=True), BOOST),       # handmatig tot de boost voorbij is
     (dict(aangesloten=False, laadt=True, piek=True), GEEN),
     (dict(actief=False, laadt=True, piek=True), GEEN),         # BEVCC uit
 ])
