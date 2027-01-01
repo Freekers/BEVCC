@@ -12,7 +12,9 @@ from pathlib import Path
 
 import aiohttp
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed, mock_restore_cache
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry, async_fire_time_changed, mock_restore_cache, mock_restore_cache_with_extra_data,
+)
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMockResponse
 
 from homeassistant.config_entries import SOURCE_USER
@@ -425,11 +427,12 @@ async def test_entiteiten_en_prijzen(hass: HomeAssistant, aioclient_mock, freeze
     pagina = tenergy_pagina(datetime(2026, 10, 17, 12, 16, tzinfo=timezone.utc), 214.9, 33.7, epex=100.0,
                             dag=(100.0, 500.0))
     await opzetten(hass, aioclient_mock, pagina)
-    assert hass.states.get("sensor.bevcc_afnameprijs").state == "0.39088"
+    assert hass.states.get("sensor.bevcc_afnameprijs").state == "0.38653"
     assert hass.states.get("sensor.bevcc_afnameprijs").attributes["kaal"] == 0.2149
-    assert hass.states.get("sensor.bevcc_epex_prijs").state == "0.25185"
+    assert hass.states.get("sensor.bevcc_exportprijs").state == "0.01717"
+    assert hass.states.get("sensor.bevcc_epex_prijs").state == "0.2475"
     epex = hass.states.get("sensor.bevcc_epex_prijs").attributes
-    assert (epex["laagste_vandaag"], epex["hoogste_vandaag"]) == (0.25185, 0.73585)
+    assert (epex["laagste_vandaag"], epex["hoogste_vandaag"]) == (0.2475, 0.7315)
     assert hass.states.get("sensor.bevcc_tennet_onbalans").attributes["bron"] == "grafiek"
     assert hass.states.get("sensor.bevcc_pauzegrens").state == "0.35"
     assert hass.states.get("sensor.bevcc_status").state == "rust"
@@ -439,17 +442,17 @@ async def test_entiteiten_en_prijzen(hass: HomeAssistant, aioclient_mock, freeze
     assert hass.states.get("select.bevcc_evcc_modus").state == "smart"
     assert hass.states.get("switch.bevcc_actief").state == "on"
     assert hass.states.get("number.bevcc_pauze_boven").state == "0.35"
-    # Prijsgrenzen t.o.v. de EPEX-dag: pauze boven 80 % van 0,25185 (goedkoopste) tot 0,73585 (duurste)
+    # Prijsgrenzen t.o.v. de EPEX-dag: pauze boven 80 % van 0,2475 (goedkoopste) tot 0,7315 (duurste)
     await hass.services.async_call("select", "select_option", {"entity_id": "select.bevcc_prijsgrenzen",
                                                                 "option": "t.o.v. EPEX-dag"}, blocking=True)
     await tik(hass, freezer)
-    assert hass.states.get("sensor.bevcc_pauzegrens").state == "0.63905"
-    assert hass.states.get("sensor.bevcc_boostgrens").state == "0.30025"
+    assert hass.states.get("sensor.bevcc_pauzegrens").state == "0.6347"
+    assert hass.states.get("sensor.bevcc_boostgrens").state == "0.2959"
     assert hass.states.get("sensor.bevcc_pauzegrens").attributes["bron"] == "EPEX-dag"
     await hass.services.async_call("number", "set_value", {"entity_id": "number.bevcc_pauze_boven_epex_dag",
                                                             "value": 50}, blocking=True)
     await tik(hass, freezer)
-    assert hass.states.get("sensor.bevcc_pauzegrens").state == "0.49385"
+    assert hass.states.get("sensor.bevcc_pauzegrens").state == "0.4895"
 
 
 def energycharts_dag(datum: datetime, laagste: float, hoogste: float) -> dict:
@@ -479,9 +482,9 @@ async def test_epex_dag_van_energy_charts(hass: HomeAssistant, aioclient_mock, f
     await tik(hass, freezer, keer=3)
     (aanroep,) = energycharts_aanroepen(aioclient_mock)
     assert dict(aanroep[1].query) == {"bzn": "NL", "start": "2026-10-17", "end": "2026-10-17"}
-    assert hass.states.get("sensor.bevcc_pauzegrens").state == "0.63905"
+    assert hass.states.get("sensor.bevcc_pauzegrens").state == "0.6347"
     assert hass.states.get("sensor.bevcc_pauzegrens").attributes["bron"] == "EPEX-dag"
-    assert hass.states.get("sensor.bevcc_epex_prijs").state == "0.49385"  # het lopende kwartier blijft van Tenergy
+    assert hass.states.get("sensor.bevcc_epex_prijs").state == "0.4895"  # het lopende kwartier blijft van Tenergy
     # De dag is compleet: niet nog eens
     await tik(hass, freezer, 60, keer=20)
     assert len(energycharts_aanroepen(aioclient_mock)) == 1
@@ -529,7 +532,7 @@ async def test_overstap_van_2_1(hass: HomeAssistant, aioclient_mock, freezer) ->
     assert hass.states.get("number.bevcc_pauze_boven_epex_dag").state == "80.0"
     assert hass.states.get("number.bevcc_boost_onder_epex_dag").state == "10.0"
     assert hass.states.get("number.bevcc_boost_bij_export_onder_epex_dag").state == "20.0"
-    assert hass.states.get("sensor.bevcc_pauzegrens").state == "0.63905"
+    assert hass.states.get("sensor.bevcc_pauzegrens").state == "0.6347"
 
 
 # --- Sturing -------------------------------------------------------------------------------
@@ -653,7 +656,36 @@ async def test_instellingen_overnemen_uit_yaml(hass: HomeAssistant, aioclient_mo
     assert hass.states.get("select.bevcc_boost_bij").state == "aFRR + dynamisch"
     assert hass.states.get("select.bevcc_laadstroom_bij_boost").state == STROOM_REGELEN
     assert hass.states.get("switch.bevcc_boost_bij_goedkope_export").state == "on"
-    assert hass.states.get("number.bevcc_energiebelasting").state == "0.11085"   # niets bewaard: standaard
+    assert hass.states.get("number.bevcc_energiebelasting").state == "0.1065"   # niets bewaard: standaard
+
+
+@pytest.mark.parametrize("bewaard, verwacht", [
+    (0.11085, "0.1065"),   # de standaard van 2026: wordt die van 2027
+    (0.1065, "0.1065"),
+    (0.08206, "0.08206"),  # een eigen bedrag blijft staan (tweede schijf)
+    (0.0, "0.0"),
+])
+async def test_energiebelasting_van_2026_wordt_2027(hass: HomeAssistant, aioclient_mock, freezer, bewaard, verwacht) -> None:
+    freezer.move_to("2027-01-01 12:18:00+00:00")
+    eigen = {"native_max_value": 0.5, "native_min_value": 0, "native_step": 0.00001,
+             "native_unit_of_measurement": "EUR/kWh", "native_value": bewaard}
+    mock_restore_cache_with_extra_data(hass, [
+        (State("number.bevcc_energiebelasting", str(bewaard)), eigen),
+        (State("number.bevcc_leverkosten", "0.025"), {**eigen, "native_value": 0.025}),
+    ])
+    evcc(hass, laadt="off")
+    await opzetten(hass, aioclient_mock, tenergy_pagina(datetime(2027, 1, 1, 12, 16, tzinfo=timezone.utc), 100, 50))
+    assert hass.states.get("number.bevcc_energiebelasting").state == verwacht
+    assert hass.states.get("number.bevcc_leverkosten").state == "0.025"
+    assert float(hass.states.get("sensor.bevcc_afnameprijs").state) == pytest.approx(0.121 + 0.025 + float(verwacht))
+
+
+async def test_energiebelasting_van_2026_uit_yaml(hass: HomeAssistant, aioclient_mock, freezer) -> None:
+    freezer.move_to("2027-01-01 12:18:00+00:00")
+    mock_restore_cache(hass, [State("input_number.bevcc_energiebelasting", "0.11085")])
+    evcc(hass, laadt="off")
+    await opzetten(hass, aioclient_mock, tenergy_pagina(datetime(2027, 1, 1, 12, 16, tzinfo=timezone.utc), 100, 50))
+    assert hass.states.get("number.bevcc_energiebelasting").state == "0.1065"
 
 
 async def test_diagnose_zonder_cookie(hass: HomeAssistant, aioclient_mock, freezer) -> None:
@@ -664,7 +696,7 @@ async def test_diagnose_zonder_cookie(hass: HomeAssistant, aioclient_mock, freez
     entry = await opzetten(hass, aioclient_mock, tenergy_pagina(datetime(2026, 10, 17, 12, 16, tzinfo=timezone.utc), 100, 50))
     diagnose = await async_get_config_entry_diagnostics(hass, entry)
     assert "geheim" not in json.dumps(diagnose)
-    assert diagnose["prijzen"]["afnameprijs"] == 0.25185
+    assert diagnose["prijzen"]["afnameprijs"] == 0.2475
     assert diagnose["inloggen"] == "cookie"
 
 
@@ -739,7 +771,7 @@ async def test_ruimte_verandert_entiteit_ids_niet(hass: HomeAssistant, aioclient
 
 
 @pytest.mark.parametrize("dag, verwacht, niet", [
-    ((100.0, 500.0), "Grenzen: **EPEX-dag** (EPEX vandaag € 0,25 tot € 0,74 all-in)", "ha-alert"),
+    ((100.0, 500.0), "Grenzen: **EPEX-dag** (EPEX vandaag € 0,25 tot € 0,73 all-in)", "ha-alert"),
     (None, "Niet alle EPEX-prijzen van vandaag zijn bekend", "EPEX vandaag"),
 ])
 async def test_dashboard_kop_met_epex_dag(hass: HomeAssistant, aioclient_mock, freezer, dag, verwacht, niet) -> None:
@@ -760,6 +792,29 @@ async def test_dashboard_kop_met_epex_dag(hass: HomeAssistant, aioclient_mock, f
     kop = Template(kaart["cards"][0]["content"], hass).async_render(parse_result=False)
     assert verwacht in kop
     assert niet not in kop
+
+
+@pytest.mark.parametrize("grens, kaal, waarschuwing", [
+    (0.15, "(≈ 167 €/MWh kaal)", False),  # dezelfde kale prijs is 0,328 all-in bij afname: onder de pauzegrens
+    (0.20, "(≈ 217 €/MWh kaal)", True),   # 0,389 all-in: boven de pauzegrens van 0,35
+])
+async def test_dashboard_kop_met_export(hass: HomeAssistant, aioclient_mock, freezer, grens, kaal, waarschuwing) -> None:
+    import yaml
+
+    from homeassistant.helpers.template import Template
+
+    freezer.move_to("2027-01-01 12:18:00+00:00")
+    evcc(hass)
+    await opzetten(hass, aioclient_mock, tenergy_pagina(datetime(2027, 1, 1, 12, 16, tzinfo=timezone.utc), 100, 50))
+    await hass.services.async_call("switch", "turn_on", {"entity_id": "switch.bevcc_boost_bij_goedkope_export"}, blocking=True)
+    await hass.services.async_call("number", "set_value", {"entity_id": "number.bevcc_boost_bij_export_onder",
+                                                            "value": grens}, blocking=True)
+    await tik(hass, freezer)
+    kaart = yaml.safe_load((Path(__file__).resolve().parents[2] / "dashboard" / "bevcc_dashboard.yaml")
+                           .read_text(encoding="utf-8"))
+    kop = Template(kaart["cards"][0]["content"], hass).async_render(parse_result=False)
+    assert kaal in kop
+    assert ("boven een exportprijs van ongeveer € 0,17" in kop) is waarschuwing
 
 
 async def test_icoon_via_brands(hass: HomeAssistant, hass_client) -> None:

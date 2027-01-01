@@ -1,4 +1,6 @@
 # Tests draaien in Home Assistant zelf (Python 3.14). Deze versie hoort bij
 # Home Assistant 2026.10.4.
 pytest-homeassistant-custom-component==0.13.375
+# Home Assistant noemt deze versie in package_constraints.txt; met een nieuwere start geen enkele test
+habluetooth==7.1.2
 yamllint>=1.35

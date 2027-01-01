@@ -173,6 +173,36 @@ def test_tenergy_grafiek_slaat_onbruikbare_punten_over():
     assert (t.afnemen, t.invoeden, t.tijdstip) == (229.0, 229.0, ms("12:14"))
 
 
+ONMOGELIJK = 79228162514264337593543950335  # .NET's Decimal.MaxValue, op 7 december 2026 bij Tenergy gezien
+
+
+@pytest.mark.parametrize("waarde", [str(ONMOGELIJK), str(-ONMOGELIJK), "15000.01", "NaN", "Infinity"])
+def test_tenergy_onmogelijke_prijs_telt_niet(waarde):
+    # De laatste minuut (12:16) is onmogelijk: de minuut ervoor met twee gewone prijzen telt
+    html = GRAFIEK.replace('"/Date(1792239360000)/","Value":251.3', f'"/Date(1792239360000)/","Value":{waarde}')
+    assert html != GRAFIEK
+    t = tenergy_prijzen(html, ms("12:18"))
+    assert (t.afnemen, t.invoeden, t.tijdstip) == (229.0, 229.0, ms("12:14"))
+
+
+def test_tenergy_prijs_op_de_grens_bestaat():
+    html = GRAFIEK.replace('"/Date(1792239360000)/","Value":251.3', '"/Date(1792239360000)/","Value":15000')
+    assert tenergy_prijzen(html, ms("12:18")).afnemen == 15000.0
+
+
+def test_tenergy_onmogelijke_prijs_in_de_tabel():
+    def tabel(*rijen):
+        kop = "<tr>" + "<th>x</th>" * 7 + "<th>Invoeden</th><th>Afnemen</th></tr>"
+        return "<table>" + kop + "".join(
+            "<tr><td>1</td><td>1</td><td>" + tijd + "</td>" + "<td>0</td>" * 4 + f"<td>{inv}</td><td>{afn}</td></tr>"
+            for tijd, inv, afn in rijen) + "</table>"
+
+    fout = "79.228.162.514.264.337.593.543.950.335,00"
+    t = tenergy_prijzen(tabel(("14:16", fout, fout), ("14:15", "33,70", "1.214,90")), ms("12:18"))
+    assert (t.afnemen, t.invoeden, t.tijd) == (1214.9, 33.7, "14:15")
+    assert tenergy_prijzen(tabel(("14:16", fout, fout)), ms("12:18")) is None
+
+
 def test_tenergy_zonder_grafiek_de_tabel():
     html = GRAFIEK.replace("serialChart.updateChart(data", "serialChart.anders(data")
     t = tenergy_prijzen(html, ms("12:18"))
