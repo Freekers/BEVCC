@@ -2,10 +2,15 @@
 # Optioneel: BEVCC werkt ook zonder deze kaart. Alle instellingen staan ook op de pagina van
 # het apparaat BEVCC (Instellingen -> Apparaten en diensten -> BEVCC).
 # Dashboard bewerken -> Kaart toevoegen -> Handmatig -> alles hieronder plakken.
+# Of in een weergave met secties: de YAML van een hele sectie hierdoor vervangen.
 # Werkt alleen samen met de BEVCC-integratie (custom_components/bevcc), niet meer met
 # het oude YAML-package. De grenzen hieronder zijn de grenzen die nu gelden: vaste
 # prijzen, of berekend uit de goedkoopste en de duurste EPEX-kwartierprijs van vandaag.
-type: vertical-stack
+# Een raster met één kolom: 'grid' bestaat als kaart en als sectie ('vertical-stack' alleen als
+# kaart). De grid_options (volle breedte) tellen alleen in een sectie.
+type: grid
+columns: 1
+square: false
 cards:
   # --- Kop: prijs, status, grenzen ---
   - type: markdown
@@ -162,6 +167,8 @@ cards:
   - type: tile
     entity: select.bevcc_evcc_modus
     name: EVCC-modus
+    grid_options:
+      columns: full
     features:
       - type: select-options
 
@@ -171,16 +178,22 @@ cards:
   - type: tile
     entity: select.bevcc_boost_bij
     name: Boost bij
+    grid_options:
+      columns: full
     features:
       - type: select-options
   - type: tile
     entity: select.bevcc_prijsgrenzen
     name: Prijsgrenzen
+    grid_options:
+      columns: full
     features:
       - type: select-options
   - type: tile
     entity: select.bevcc_laadstroom_bij_boost
     name: Laadstroom bij boost
+    grid_options:
+      columns: full
     features:
       - type: select-options
   - type: grid

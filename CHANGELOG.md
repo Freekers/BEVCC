@@ -5,6 +5,15 @@ Alle noemenswaardige wijzigingen in BEVCC. Versies volgen
 (2.0.0) betekent dat je iets moet aanpassen (bijvoorbeeld je installatie of je
 dashboard); dat staat dan bij die versie.
 
+## [2.3.1] - 2027-01-01
+
+### Opgelost
+
+- **Dashboardkaart: "Configuratiefout: Unknown type encountered: vertical-stack".** De kaart
+  werkte alleen als kaart, niet als je er de YAML van een hele sectie mee verving. Nu werkt
+  dezelfde inhoud op beide plekken. Zag je deze melding, plak de kaart dan opnieuw. Werkt je
+  kaart van 2.3.0 al, dan hoef je niets te doen.
+
 ## [2.3.0] - 2027-01-01
 
 De tarieven en regels van 2027. **Gebruik je *Boost bij goedkope export* met vaste prijzen,
